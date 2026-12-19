@@ -141,3 +141,17 @@ footer{color:var(--soft);font-size:13px;padding:18px 0 28px;border-top:1px solid
 .badb{background:#d63b33;color:#fff}.badb:hover{background:#b72e27}
 .gm .gold{width:100%;font-size:18px;min-height:52px}
 .note .qcard{margin-top:12px}.note .gmb{margin-top:4px}.note > button{margin-top:10px}
+.roomcode{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px;background:var(--panel);border:3px solid var(--gold);border-radius:20px;padding:16px 22px;margin-bottom:10px}
+.roomcode span{color:var(--soft);font-weight:700}
+.roomcode b{font-family:"Baloo 2",sans-serif;font-size:clamp(44px,8vw,72px);letter-spacing:.12em;color:var(--gold);line-height:1}
+.roomcode small{flex-basis:100%;color:var(--soft);font-size:15px;overflow-wrap:anywhere}
+.netstat{color:var(--soft);font-weight:700;min-height:1.5em;margin:6px 0}
+.netstat.bad{color:var(--bad)}.netstat.ok{color:var(--good)}
+.sub3{font-size:24px;margin:18px 0 10px}
+.lobbylist li{grid-template-columns:36px minmax(0,1fr) auto}
+.lobbylist .off{color:var(--bad);font-size:13px;font-weight:700}
+.joinrow{grid-template-columns:minmax(0,1fr);gap:8px}
+.joinrow label{color:var(--soft);font-weight:700}
+.joinrow #jCode{font-family:"Baloo 2",sans-serif;font-size:28px;letter-spacing:.2em;text-transform:uppercase;max-width:260px}
+.joinrow .toks{grid-column:auto;margin-top:6px}
+.mine{color:var(--gold);font-weight:800}

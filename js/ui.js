@@ -2,6 +2,7 @@
 import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT } from './content.js';
 import { REFERENCE_CASES, CARD_STATUS } from './cards.js';
 import * as E from './engine.js';
+import * as N from './net.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -11,7 +12,11 @@ const tokenOf = (id) => TOKENS.find((t) => t.id === id);
 const SAVE = 'tradelife-save-v1';
 
 // ---------- app state (plain JSON) ----------
-let app = { screen: 'home', setup: null, game: null, clock: null, focus: null };
+let app = { screen: 'home', setup: null, game: null, clock: null, focus: null, mode: 'local', room: null, me: null, remoteLobby: [] };
+let host = null, client = null; // live connections, never saved
+const isClient = () => app.mode === 'client';
+const isHost = () => app.mode === 'host';
+const mine = (pid) => !isClient() || (app.me && app.me.pid === pid);
 
 const freshSetup = () => ({ players: [{ name: '', token: 'container' }, { name: '', token: 'tanker' }], time: 45 });
 
@@ -181,11 +186,14 @@ function render() {
   if (app.screen === 'order') renderOrder();
   if (app.screen === 'play') renderPlay();
   if (app.screen === 'over') renderOver();
+  if (app.screen === 'lobby') renderLobby();
+  if (app.screen === 'join') renderJoin();
+  renderNetBits();
 }
 
 function renderHome() {
   $('heroArt').innerHTML = boardSVG(null, { static: true });
-  $('resumeBtn').classList.toggle('hidden', !(app.game && app.game.phase !== 'over'));
+  $('resumeBtn').classList.toggle('hidden', !(app.mode === 'local' && app.game && app.game.phase !== 'over'));
 }
 
 // setup
@@ -213,9 +221,9 @@ function renderOrder() {
     : 'Each player rolls the die. The highest roll goes first, then play follows the order players were entered.';
   $('ocards').innerHTML = g.players.map((p) => {
     const inRound = o.contenders.includes(p.id), v = o.rolls[p.id];
-    return `<div class="ocard ${inRound ? '' : 'out'}">${shipIcon(p.token, 56)}<b>${esc(p.name)}</b>
+    return `<div class="ocard ${inRound ? '' : 'out'}">${shipIcon(p.token, 56)}<b>${esc(p.name)}${isClient() && app.me.pid === p.id ? ' <span class="mine">(you)</span>' : ''}</b>
       <div class="face">${v != null ? v : inRound ? '?' : '–'}</div>
-      ${inRound && v == null ? `<button class="gold" data-oroll="${p.id}">Roll</button>` : `<span class="msg">${inRound ? 'Rolled' : 'Waiting'}</span>`}
+      ${inRound && v == null && mine(p.id) ? `<button class="gold" data-oroll="${p.id}">${isClient() ? 'Roll' : isHost() ? 'Roll for them' : 'Roll'}</button>` : `<span class="msg">${inRound && v == null ? 'Waiting to roll' : inRound ? 'Rolled' : 'Waiting'}</span>`}
     </div>`;
   }).join('');
 }
@@ -246,15 +254,15 @@ function renderPlay() {
   const p = E.currentPlayer(g);
   const last = g.lastRoll;
   $('turnCard').innerHTML = `
-    <div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>Your turn · space ${p.pos} of ${RULES.boardSize}</span></div></div>
+    <div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>${isClient() ? (mine(p.id) ? 'Your turn' : `${esc(p.name)}\u2019s turn`) : 'Your turn'} · space ${p.pos} of ${RULES.boardSize}</span></div></div>
     <div class="dicerow"><div class="die" id="die" aria-label="Die showing ${last ? last.value : 'nothing yet'}">${dieHTML(last ? last.value : 0)}</div>
-    <button class="gold" id="rollBtn" ${g.pending ? 'disabled' : ''}>Roll the die</button></div>
+    <button class="gold" id="rollBtn" ${g.pending || !mine(p.id) ? 'disabled' : ''}>${!mine(p.id) ? `Waiting for ${esc(p.name)}` : isHost() ? `Roll for ${esc(p.name)}` : 'Roll the die'}</button></div>
     <p class="msg">${last ? esc(lastMoveText(g)) : 'Roll to set sail from START.'}</p>`;
   $('plist').innerHTML = g.order.map((id) => {
     const q = g.players.find((x) => x.id === id);
     const st = q.bankrupt ? 'Bankrupt' : q.finished ? 'Finished' : `Space ${q.pos}`;
     const extra = [q.maintenance ? `Maintenance ×${q.maintenance}` : '', q.insurance ? `Insurance ×${q.insurance}` : ''].filter(Boolean).join(' · ');
-    return `<li class="${q.id === p.id ? 'now' : ''}">${shipIcon(q.token, 36)}<div><div class="nm">${esc(q.name)}</div><div class="st">${st}${extra ? ' · ' + extra : ''}</div></div><div class="cap">${rm(q.capital)}</div></li>`;
+    return `<li class="${q.id === p.id ? 'now' : ''}">${shipIcon(q.token, 36)}<div><div class="nm">${esc(q.name)}${isClient() && app.me.pid === q.id ? ' <span class="mine">(you)</span>' : ''}</div><div class="st">${st}${extra ? ' · ' + extra : ''}</div></div><div class="cap">${rm(q.capital)}</div></li>`;
   }).join('');
   $('log').innerHTML = g.log.slice().reverse().map((l) => `<li>${esc(l.text)}</li>`).join('');
   $('ledger').innerHTML = g.ledger.slice().reverse().map((l) => {
@@ -332,7 +340,8 @@ function renderModal() {
   if (q.kind === 'business') {
     box.innerHTML = `<h3 id="mTitle">Business Opportunity</h3>
       <p class="who">${esc(p.name)} landed on space ${q.space} with ${rm(p.capital)}. Choose one option.</p>
-      <div class="opts">${BUSINESS_OPTIONS.map((o) => `<button class="opt" data-biz="${o.id}" ${o.cost > p.capital ? 'disabled' : ''}>
+      ${mine(p.id) ? '' : `<p class="who">Waiting for ${esc(p.name)} to choose.</p>`}
+      <div class="opts">${BUSINESS_OPTIONS.map((o) => `<button class="opt" data-biz="${o.id}" ${o.cost > p.capital || !mine(p.id) ? 'disabled' : ''}>
         <b>${esc(o.label)}</b><span>${esc(o.text)}</span>${o.cost > p.capital ? '<em>Not enough capital</em>' : ''}</button>`).join('')}</div>
       <p class="err" id="mErr" role="alert"></p>`;
   } else {
@@ -347,7 +356,7 @@ function renderModal() {
     box.innerHTML = `<h3 id="mTitle">${esc(title)}</h3>
       <p class="who">${esc(sub)} <span class="timer" id="cTimer"></span></p>
       ${cardBlock(q.card, q.revealed)}
-      <div class="gm">${q.revealed
+      <div class="gm">${isClient() ? `<p class="gml">${q.revealed ? 'The Game Master is judging the answer.' : 'Answer aloud. The Game Master will reveal the answer and judge it.'}</p>` : q.revealed
         ? `<p class="gml">Game Master: judge the answer.</p><div class="gmb"><button class="good" data-judge="1">Correct <small>${esc(yes)}</small></button><button class="badb" data-judge="0">Wrong <small>${esc(no)}</small></button></div>`
         : `<button class="gold" id="revealBtn">Game Master: reveal the answer</button>`}</div>
       <p class="err" id="mErr" role="alert"></p>`;
@@ -375,7 +384,7 @@ function renderOver() {
   if (r.tieBreak) {
     const names = r.tieBreak.map((id) => g.players.find((p) => p.id === id));
     tie.innerHTML = `<p><b>Tie between ${names.map((p) => esc(p.name)).join(' and ')}.</b> Each tied player answers the same Analysis card. The Game Master picks the stronger legally supported answer.</p>
-      ${g.tieCard ? cardBlock(g.tieCard, g.tieRevealed) + (g.tieRevealed
+      ${isClient() ? (g.tieCard ? cardBlock(g.tieCard, g.tieRevealed) : '<p>Waiting for the Game Master to draw the tie-breaker card.</p>') : g.tieCard ? cardBlock(g.tieCard, g.tieRevealed) + (g.tieRevealed
         ? `<div class="gmb">${names.map((p) => `<button class="good" data-tiewin="${p.id}">${esc(p.name)} wins</button>`).join('')}<button class="ghost" id="tieAgain">Still equal: draw another card</button></div>`
         : `<button class="gold" id="tieReveal">Game Master: reveal the answer</button>`)
       : `<button class="gold" id="tieStart">Draw the tie-breaker card</button>`}`;
@@ -391,13 +400,33 @@ function act(fn, errEl) {
   if (app.game.phase === 'play' && app.screen === 'order') { app.clock = { startedAt: Date.now(), limitMs: app.game.timeLimit * 60000 }; show('play'); }
   else if (app.game.phase === 'over') { if (app.screen === 'over') { render(); save(); } else show('over'); }
   else { render(); save(); }
+  if (isHost()) broadcastState();
   return true;
 }
 
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button, .sp');
   if (!t) return;
-  if (t.id === 'newBtn') { app.setup = app.setup || freshSetup(); show('setup'); }
+  if (isClient() && (t.dataset.oroll || t.id === 'rollBtn' || t.dataset.biz)) {
+    if (t.dataset.biz) client?.send({ t: 'biz', option: t.dataset.biz }); else client?.send({ t: 'roll' });
+    return;
+  }
+  if (t.id === 'newBtn') { endOnline(); app.mode = 'local'; app.game = null; app.setup = app.setup || freshSetup(); show('setup'); }
+  else if (t.id === 'hostBtn') {
+    if (!onlineOK()) { $('homeErr').textContent = ONLINE_ELSEWHERE; return; }
+    endOnline(); app.mode = 'host'; app.game = null; app.clock = null;
+    app.room = { code: N.makeCode(), lobby: [], seats: {}, time: 45 };
+    startHost(); show('lobby');
+  }
+  else if (t.id === 'joinBtn') {
+    if (!onlineOK()) { $('homeErr').textContent = ONLINE_ELSEWHERE; return; }
+    endOnline(); goJoin('');
+  }
+  else if (t.id === 'joinGo') joinRoom();
+  else if (t.dataset.jtok) { app.me.token = t.dataset.jtok; renderJoin(); save(); if (client) sayHello(); }
+  else if (t.id === 'leaveBtn') { client?.send({ t: 'leave', cid: app.me.cid }); endOnline(); app.mode = 'local'; app.game = null; show('home'); }
+  else if (t.id === 'startOnline') startOnlineGame();
+  else if (t.id === 'closeRoom') { endOnline(); app.mode = 'local'; app.room = null; app.game = null; show('home'); }
   else if (t.id === 'resumeBtn') show(app.game.phase === 'order' ? 'order' : 'play');
   else if (t.id === 'backHome' || t.id === 'homeBtn') show('home');
   else if (t.id === 'addP') {
@@ -429,8 +458,11 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'tieReveal') act((g) => E.revealTie(g));
   else if (t.dataset.tiewin) act((g) => E.settleTie(g, t.dataset.tiewin));
   else if (t.classList.contains('sp') && app.screen === 'play') showSpace(+t.dataset.n);
-  else if (t.id === 'quitBtn') { app.game = null; app.clock = null; show('setup'); }
-  else if (t.id === 'againBtn') { app.game = null; app.clock = null; show('setup'); }
+  else if (t.id === 'quitBtn' || t.id === 'againBtn') {
+    if (isClient()) { client?.send({ t: 'leave', cid: app.me.cid }); endOnline(); app.mode = 'local'; app.game = null; show('home'); }
+    else if (isHost()) { app.game = null; app.clock = null; app.room.seats = {}; show('lobby'); broadcastLobby(); host?.broadcast({ t: 'restart' }); }
+    else { app.game = null; app.clock = null; show('setup'); }
+  }
 });
 
 document.addEventListener('keydown', (ev) => {
@@ -440,9 +472,12 @@ document.addEventListener('keydown', (ev) => {
 
 document.addEventListener('input', (ev) => {
   if (ev.target.id && ev.target.id.startsWith('pname')) { app.setup.players[+ev.target.dataset.i].name = ev.target.value; save(); }
+  if (ev.target.id === 'jName') { app.me.name = ev.target.value; save(); }
+  if (ev.target.id === 'jCode') { const v = N.cleanCode(ev.target.value); if (v !== ev.target.value) ev.target.value = v; app.me.code = v; save(); }
 });
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'timeSel') { app.setup.time = +ev.target.value; save(); }
+  if (ev.target.id === 'timeSel2') { app.room.time = +ev.target.value; save(); }
 });
 
 // game clock
@@ -450,8 +485,167 @@ setInterval(() => {
   if (app.screen !== 'play' || !app.game || app.game.phase !== 'play') return;
   renderChips();
   tickCard();
-  if (!app.game.timeUp && timeLeft() === 0) act((g) => E.timeExpired(g));
+  if (!isClient() && !app.game.timeUp && timeLeft() === 0) act((g) => E.timeExpired(g));
 }, 1000);
+
+// ---------- online rooms ----------
+const STAT = {
+  open: ['Room open. Players can join now.', 'ok'], reconnecting: ['Reconnecting to the room service\u2026', ''],
+  'waiting-id': ['Reopening your room\u2026', ''], offline: ['No connection to the room service. Retrying\u2026', 'bad'],
+  connecting: ['Connecting to the room\u2026', ''], connected: ['Connected to the Game Master.', 'ok'],
+  lost: ['Connection lost. Reconnecting\u2026', 'bad'], 'no-room': ['No room with that code yet. Check the code; retrying\u2026', 'bad'],
+};
+let netStatus = '';
+function setStat(kind) {
+  netStatus = kind;
+  renderNetBits();
+}
+function renderNetBits() {
+  const [text, cls] = STAT[netStatus] || (netStatus.startsWith('error:') ? ['Room error: ' + netStatus.slice(6), 'bad'] : ['', '']);
+  for (const id of ['hostStat', 'joinStat', 'playStat']) {
+    const el = $(id); if (!el) continue;
+    let t = text;
+    if (id === 'playStat' && isHost()) t = `Room ${app.room.code} \u00b7 ${app.room.lobby.filter((e) => e.online).length} of ${app.room.lobby.length} player devices connected. ${text}`;
+    if (id === 'playStat' && !isHost() && !isClient()) t = '';
+    el.textContent = t; el.className = 'netstat ' + (cls || '');
+  }
+  const q = $('quitBtn'); if (q) q.textContent = isClient() ? 'Leave the game' : isHost() ? 'End and return to the room' : 'End and start over';
+  const a = $('againBtn'); if (a) a.textContent = isClient() ? 'Leave' : isHost() ? 'Play again in this room' : 'Play again with the same companies';
+}
+
+function endOnline() {
+  if (host) { host.broadcast({ t: 'closed' }); host.close(); host = null; }
+  if (client) { client.close(); client = null; }
+  netStatus = '';
+}
+
+const PAGES_URL = 'https://jeziellestheralee-cell.github.io/trade-life/';
+const ONLINE_ELSEWHERE = `Online rooms don't work inside Claude. Open ${PAGES_URL} to host or join.`;
+// Inside a Claude artifact the browser blocks the room service, so online play lives on GitHub Pages.
+const onlineOK = () => N.netAvailable() && !window.claude;
+
+// Host (Game Master's screen)
+function startHost() {
+  if (host) host.close();
+  app.room.lobby.forEach((e) => (e.online = false));
+  host = new N.Host(app.room.code, { onMessage: hostMessage, onStatus: (k, c) => {
+    if (k === 'closed') { const e = app.room.lobby.find((x) => x.cid === c.cid); if (e) { e.online = false; broadcastLobby(); render(); } return; }
+    if (k !== 'player') setStat(k);
+  } });
+}
+function lobbyView() { return app.room.lobby.map(({ cid, name, token, online }) => ({ cid, name, token, online })); }
+function broadcastLobby() { if (host) host.broadcast({ t: 'lobby', lobby: lobbyView(), started: !!app.game }); }
+function broadcastState() {
+  if (!host) return;
+  host.broadcast({ t: 'state', game: app.game, clock: app.clock, seats: app.room.seats, lobby: lobbyView() });
+}
+function hostMessage(c, d) {
+  if (!d || typeof d !== 'object') return;
+  const room = app.room;
+  if (d.t === 'hello') {
+    const cid = String(d.cid || '').slice(0, 40); if (!cid) return;
+    c.cid = cid;
+    const name = String(d.name || '').trim().slice(0, 24), token = String(d.token || '');
+    let e = room.lobby.find((x) => x.cid === cid);
+    if (app.game) {
+      if (!room.seats[cid]) { host.send(c, { t: 'reject', reason: 'This game has already started. Ask the Game Master to start a new one.' }); return; }
+      if (e) e.online = true;
+      host.send(c, { t: 'state', game: app.game, clock: app.clock, seats: room.seats, lobby: lobbyView() });
+      render(); return;
+    }
+    if (!name) { host.send(c, { t: 'reject', reason: 'Enter your company name.' }); return; }
+    if (!TOKENS.find((k) => k.id === token)) { host.send(c, { t: 'reject', reason: 'Pick a ship.' }); return; }
+    if (room.lobby.some((x) => x.cid !== cid && x.token === token)) { host.send(c, { t: 'reject', reason: 'That ship is taken. Pick another one.' }); broadcastLobby(); return; }
+    if (!e && room.lobby.length >= RULES.maxPlayers) { host.send(c, { t: 'reject', reason: 'The room is full (6 companies).' }); return; }
+    if (!e) { e = { cid }; room.lobby.push(e); }
+    Object.assign(e, { name, token, online: true });
+    broadcastLobby(); render(); save(); return;
+  }
+  if (d.t === 'leave') {
+    if (!app.game) { room.lobby = room.lobby.filter((x) => x.cid !== c.cid); broadcastLobby(); render(); save(); }
+    return;
+  }
+  const pid = room.seats[c.cid];
+  const g = app.game;
+  if (!pid || !g) return;
+  try {
+    if (d.t === 'roll' && g.phase === 'order') act((x) => E.rollForOrder(x, pid, E.rollDie()));
+    else if (d.t === 'roll' && g.phase === 'play' && !g.pending && E.currentPlayer(g).id === pid) act((x) => E.takeTurn(x, E.rollDie()));
+    else if (d.t === 'biz' && g.pending && g.pending.kind === 'business' && g.pending.player === pid) act((x) => E.chooseBusiness(x, String(d.option)));
+  } catch (e) { if (!(e instanceof E.RuleError)) throw e; }
+}
+function renderLobby() {
+  const room = app.room; if (!room) return;
+  $('roomCode').textContent = room.code;
+  $('joinUrl').textContent = `Join at ${location.origin}${location.pathname}#join-${room.code}`;
+  $('lobbyList').innerHTML = room.lobby.length ? room.lobby.map((e) => `<li>${shipIcon(e.token, 36)}<div class="nm">${esc(e.name)}</div>${e.online ? '<span class="st">Connected</span>' : '<span class="off">Offline</span>'}</li>`).join('')
+    : '<li><div></div><div class="st">No one has joined yet.</div></li>';
+  $('timeSel2').innerHTML = RULES.timeLimits.map((m) => `<option value="${m}" ${m === room.time ? 'selected' : ''}>${m} minutes</option>`).join('');
+  $('startOnline').disabled = room.lobby.length < RULES.minPlayers;
+}
+function startOnlineGame() {
+  const room = app.room;
+  try {
+    app.game = E.newGame(room.lobby.map((e) => ({ name: e.name, token: e.token })), { timeLimit: room.time });
+  } catch (e) { if (e instanceof E.RuleError) { $('lobbyErr').textContent = e.message; return; } throw e; }
+  room.seats = Object.fromEntries(room.lobby.map((e, i) => [e.cid, 'p' + (i + 1)]));
+  app.clock = null; app.focus = null; $('lobbyErr').textContent = '';
+  show('order');
+  broadcastState();
+}
+
+// Client (a player's own device)
+function goJoin(code, keepScreen) {
+  app.mode = 'client';
+  app.me = app.me || { cid: 'c' + Math.random().toString(36).slice(2, 12), name: '', token: null, code: '' };
+  if (code) app.me.code = code;
+  app.me.pid = null; app.remoteLobby = []; app.game = null;
+  $('waitBox').classList.add('hidden');
+  if (keepScreen) { app.screen = 'join'; document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === 'join')); render(); save(); }
+  else show('join');
+  $('jCode').value = app.me.code || ''; $('jName').value = app.me.name || '';
+}
+function renderJoin() {
+  if (!app.me) return;
+  const taken = (app.remoteLobby || []).filter((e) => e.cid !== app.me.cid).map((e) => e.token);
+  $('jToks').innerHTML = TOKENS.map((t) => `<button class="tok" data-jtok="${t.id}" aria-pressed="${app.me.token === t.id}" ${taken.includes(t.id) ? 'disabled' : ''}>${shipIcon(t.id, 32)}${esc(t.name)}</button>`).join('');
+  const joined = (app.remoteLobby || []).some((e) => e.cid === app.me.cid);
+  $('waitBox').classList.toggle('hidden', !joined);
+  $('joinGo').textContent = joined ? 'Update my details' : 'Join';
+  $('waitList').innerHTML = (app.remoteLobby || []).map((e) => `<li>${shipIcon(e.token, 36)}<div class="nm">${esc(e.name)}${e.cid === app.me.cid ? ' <span class="mine">(you)</span>' : ''}</div><span class="st">${e.online ? 'Ready' : 'Offline'}</span></li>`).join('');
+}
+function joinRoom() {
+  const me = app.me;
+  me.code = N.cleanCode($('jCode').value); me.name = $('jName').value.trim();
+  $('joinErr').textContent = '';
+  if (me.code.length !== 5) { $('joinErr').textContent = 'The room code has 5 letters and numbers.'; return; }
+  if (!me.name) { $('joinErr').textContent = 'Enter your company name.'; return; }
+  if (!me.token) { $('joinErr').textContent = 'Pick a ship.'; return; }
+  save();
+  if (client && client.code === me.code) sayHello(); else startClient();
+}
+function sayHello() { client?.send({ t: 'hello', cid: app.me.cid, name: app.me.name, token: app.me.token }); }
+function startClient() {
+  if (client) client.close();
+  client = new N.Client(app.me.code, { onOpen: sayHello, onStatus: setStat, onMessage: clientMessage });
+}
+function clientMessage(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'lobby') {
+    app.remoteLobby = Array.isArray(d.lobby) ? d.lobby : [];
+    if (!app.game && app.screen !== 'join') show('join'); else render();
+    return;
+  }
+  if (d.t === 'reject') { $('joinErr').textContent = String(d.reason || 'The Game Master could not add you.'); if (app.screen !== 'join') show('join'); return; }
+  if (d.t === 'closed') { endOnline(); app.mode = 'local'; app.game = null; show('home'); $('homeErr').textContent = 'The Game Master closed the room.'; return; }
+  if (d.t === 'restart') { app.game = null; app.me.pid = null; show('join'); sayHello(); return; }
+  if (d.t === 'state' && d.game) {
+    app.game = d.game; app.clock = d.clock || null; app.remoteLobby = d.lobby || app.remoteLobby;
+    app.me.pid = (d.seats || {})[app.me.cid] || null;
+    const want = d.game.phase === 'order' ? 'order' : d.game.phase === 'over' ? 'over' : 'play';
+    if (app.screen !== want) show(want); else { render(); save(); }
+  }
+}
 
 // ---------- saving ----------
 function save() {
@@ -463,6 +657,12 @@ function start(data) {
   if (saved && saved.screen) app = { ...app, ...saved };
   if (app.screen === 'setup' && !app.setup) app.setup = freshSetup();
   if ((app.screen === 'play' || app.screen === 'order' || app.screen === 'over') && !app.game) app.screen = 'home';
+  const hashJoin = /^#join-?([A-Za-z0-9]*)/.exec(location.hash);
+  if (hashJoin && onlineOK() && !(isClient() && app.game)) { app.mode = 'client'; goJoin(N.cleanCode(hashJoin[1]), true); return; }
+  if (isHost() && app.room && onlineOK()) startHost();
+  else if (isHost()) { app.mode = 'local'; app.room = null; }
+  if (isClient() && app.me && app.me.code && onlineOK()) startClient();
+  else if (isClient() && app.screen !== 'join') { app.mode = 'local'; app.game = null; app.screen = 'home'; }
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === app.screen));
   render();
 }

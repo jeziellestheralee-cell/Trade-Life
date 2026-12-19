@@ -9,3 +9,7 @@ A browser version of Group 4's board game on Carriage of Goods by Sea (the commo
 - `CONFIRMED_RULES.md`: the group's confirmed rules
 
 Run the tests with `node --test tests/`.
+
+## Online rooms
+
+The Game Master opens the site, taps **Host an online game** and reads out the 5-character room code. Players open the same site on their own devices, tap **Join a game** and enter the code. The Game Master's screen runs the rules (`js/engine.js`); player devices connect to it peer-to-peer through the free PeerJS broker (`js/net.js`). Keep the Game Master's tab open for the whole game.

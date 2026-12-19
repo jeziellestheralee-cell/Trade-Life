@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade Life</title>
-<meta name="claude:search" content="Trade Life: The Shipping Journey is a browser board game about running a shipping company. Two to six players set up companies, roll a die and sail tokens along a winding 30-space sea route, answer shipping-law challenge cards judged by a Game Master, choose business opportunities and track their capital in ringgit. It looks like a classic life-path board game drawn as a navy and gold nautical chart.">
+<meta name="claude:search" content="Trade Life: The Shipping Journey is a browser board game about running a shipping company. Two to six players set up companies on one screen or join a Game Master's room from their own phones with a code, roll a die and sail tokens along a winding 30-space sea route, answer shipping-law challenge cards judged by a Game Master, choose business opportunities and track their capital in ringgit. It looks like a classic life-path board game drawn as a navy and gold nautical chart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -19,9 +19,12 @@
       <div class="sub">The Shipping Journey</div>
       <p>Run your own shipping company on the voyage from START to FINISH. Roll the die, sail the route, make business decisions and protect your capital from losses and bankruptcy.</p>
       <div class="cta">
-        <button id="newBtn" class="gold">Start a new game</button>
+        <button id="hostBtn" class="gold">Host an online game</button>
+        <button id="joinBtn" class="gold">Join a game</button>
+        <button id="newBtn" class="ghost">Play on one screen</button>
         <button id="resumeBtn" class="ghost hidden">Continue saved game</button>
       </div>
+      <p class="err" id="homeErr" role="alert"></p>
     </div>
     <div class="art" id="heroArt"></div>
   </div>
@@ -30,6 +33,47 @@
     <div><b>RM10,000</b><span>starting capital</span></div>
     <div><b>30</b><span>spaces from START to FINISH</span></div>
     <div><b>30–45</b><span>minutes a game</span></div>
+  </div>
+</section>
+
+<section id="lobby" class="screen">
+  <div class="wrap panelpage">
+    <h2>Game Master: your room</h2>
+    <p class="lead">Players open this website on their own phone or laptop, tap <b>Join a game</b> and enter the room code. This screen is the Game Master's: keep it on the projector or your laptop.</p>
+    <div class="roomcode"><span>Room code</span><b id="roomCode"></b><small id="joinUrl"></small></div>
+    <p class="netstat" id="hostStat" role="status"></p>
+    <h3 class="sub3">Companies joined</h3>
+    <ul class="plist lobbylist" id="lobbyList"></ul>
+    <div class="setupbar">
+      <label for="timeSel2">Time limit <select id="timeSel2"></select></label>
+    </div>
+    <p class="err" id="lobbyErr" role="alert"></p>
+    <div class="cta">
+      <button id="startOnline" class="gold">Start the game</button>
+      <button id="closeRoom" class="ghost">Close the room</button>
+    </div>
+  </div>
+</section>
+
+<section id="join" class="screen">
+  <div class="wrap panelpage">
+    <h2>Join a game</h2>
+    <p class="lead">Enter the room code on the Game Master's screen, your company name and a ship.</p>
+    <div class="prow joinrow">
+      <label for="jCode">Room code</label><input id="jCode" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ABCDE">
+      <label for="jName">Company name</label><input id="jName" maxlength="24" placeholder="Company or player name">
+      <div class="toks" id="jToks" role="group" aria-label="Your ship"></div>
+    </div>
+    <p class="netstat" id="joinStat" role="status"></p>
+    <p class="err" id="joinErr" role="alert"></p>
+    <div class="cta">
+      <button id="joinGo" class="gold">Join</button>
+      <button id="leaveBtn" class="ghost">Back</button>
+    </div>
+    <div id="waitBox" class="hidden">
+      <h3 class="sub3">Waiting for the Game Master to start</h3>
+      <ul class="plist lobbylist" id="waitList"></ul>
+    </div>
   </div>
 </section>
 
@@ -82,7 +126,7 @@
     <div class="card"><h3>Voyage log</h3><ul class="feed" id="log"></ul></div>
     <div class="card"><h3>Money</h3><ul class="feed ledger" id="ledger"></ul></div>
   </div>
-  <div class="wrap"><footer>This version covers setup, dice, movement, turns, challenge cards judged by the Game Master, Port Checkpoints, Business Opportunities, capital, distress and recovery, FINISH and the winner. Event and Twist Cards come next. <button id="quitBtn" class="ghost" style="margin-left:8px">End and start over</button></footer></div>
+  <div class="wrap"><p class="netstat" id="playStat" role="status"></p><footer>This version covers setup, dice, movement, turns, challenge cards judged by the Game Master, Port Checkpoints, Business Opportunities, capital, distress and recovery, FINISH and the winner. Event and Twist Cards come next. <button id="quitBtn" class="ghost" style="margin-left:8px">End and start over</button></footer></div>
 </section>
 
 <section id="over" class="screen">
@@ -103,6 +147,7 @@
   </div>
 </div>
 
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module" src="js/ui.js"></script>
 </body>
 </html>
