@@ -82,19 +82,36 @@ Twist spaces (11, 16, 18), landing only: answer the normal Analysis question, Ga
 ## 7. Port Checkpoints (spaces 9 and 23)
 - Pay RM500 fee, answer one Recall question; correct +RM1,000, wrong nothing. No normal Recall reward or penalty on top.
 
-## 8. Event Cards
-- Event spaces trigger an Event Card. Some require an existing challenge question, chosen at random from the eligible question IDs the event specifies.
-- Only the event's money applies, not the card's normal reward or penalty. Moving back does not activate the new space. The turn ends after the event.
+## 8. Event Cards (card sheet from Faris, 19 Dec 2026)
+- Every event space (6, 12, 17, 21, 25) draws a random card from the red deck of 10 (decided 19 Dec). Used cards are discarded; the deck reshuffles when empty. Setting: EVENT_DRAW in js/content.js.
+- Only the event's money applies, not the question card's normal reward or penalty. Moving back does not activate the new space. The turn ends after the event.
 
-## 9. Twist Cards
-- Landmark Ruling at space 11, Cargo Claim at 16, Charter Party Dispute at 18.
-- Used twist cards go to the bottom of the twist deck. At most one twist activation per turn.
-- Game Master judges competitive answers; in Cargo Claim, equally correct answers mean nobody is paid.
+| Card | Front | Effect |
+|---|---|---|
+| E01 | STORM AT SEA! Bad weather affects your voyage. | Pay RM1,000 or move back 2 spaces (player chooses). |
+| E02 | PORT CONGESTION! Your vessel is stuck waiting at the port. | Miss one turn. |
+| E03 | SUCCESSFUL INSPECTION! Your vessel passes its inspection. | Receive RM1,500. |
+| E04 | CARGO DAMAGE! Your cargo is damaged during transportation. | Answer an Application Card (pool A05, A13, AN04). Wrong: pay RM2,000. Cargo Insurance cancels this penalty once. |
+| E05 | ENGINE FAILURE! Your vessel develops a serious technical problem. | Answer a seaworthiness question (pool A04, A06, AN03). Wrong: pay RM2,000. |
+| E06 | SUCCESSFUL NEGOTIATION! You secure a favourable shipping agreement. | Receive RM2,000. |
+| E07 | PAYMENT DISPUTE! The charterer refuses to pay the agreed hire or freight. | Answer a Recall Card (pool R10, R11, A08). Wrong: pay RM1,000. |
+| E08 | UNJUSTIFIED DEVIATION! Your ship takes an unauthorised route. | Answer an Analysis Card (pool R13, A07, AN06). Wrong: pay RM2,500. |
+| E09 | LEGAL PROTECTION! Your company relies on a limitation clause. | Answer a limitation clause question (pool R12, A10, A11, AN07). Correct: avoid a RM2,000 loss. |
+| E10 | DELAYED DELIVERY! Your shipment arrives later than expected. | Pay RM1,000, or answer an Application Card (any topic) correctly to avoid payment; wrong pays RM1,000. |
+
+## 9. Twist Cards (card sheet from Faris, 19 Dec 2026)
+- Landmark Ruling at space 11, Cargo Claim at 16, Charter Party Dispute at 18; after the normal Analysis challenge; landing only.
+- T01 LANDMARK RULING!: every player still in the game (bankrupt excluded, finished included), starting with the landing player, answers one Recall Implied Duties question (each their own card). Correct +RM1,000, wrong -RM500.
+- T02 CARGO CLAIM!: landing player chooses one opponent; both answer the same Analysis question (drawn from Analysis Limitation Clause cards); the Game Master gives RM2,000 to the stronger legally supported answer; equally correct (or neither) means nobody is paid.
+- T03 CHARTER PARTY DISPUTE!: landing player selects one opponent; both explain the difference between two types of charter parties (the card's own wording is shown; no answer key). Each judged separately: correct +RM1,500, incorrect -RM1,000.
+- A twist penalty that a player cannot pay uses the normal distress rule; the twist then continues.
 
 ## 10. Distress and bankruptcy
 - Capital never goes below zero; penalties are paid in full.
 - Cannot afford a penalty → financial distress. One recovery per player per game: answer one Analysis question; correct +RM2,000; wrong gives nothing and no extra penalty. Then pay the outstanding penalty; if still unable, bankrupt and eliminated.
 - Players below RM3,000 are eligible for recovery if it is unused.
+- Fairness rule: one wrong answer should not eliminate a player; bankruptcy comes from accumulated losses or a major unpaid penalty.
+- The last surviving player wins at once if all other players go bankrupt.
 
 ## 11. Winning
 - Ends when all remaining players have finished, or at the time limit (recommended 30–45 minutes). At the time limit, finish the current round so everyone has equal turns.

@@ -2,8 +2,9 @@
 // Every action takes a game state and returns a new state, so the same
 // engine can later run behind online rooms without being rewritten.
 
-import { RULES, BOARD, BUSINESS_OPTIONS, TOKENS, PORT, CHALLENGE_MONEY, MAINTENANCE_PAYOUT, RECOVERY } from './content.js';
-import { CARDS } from './cards.js';
+import { RULES, BOARD, BUSINESS_OPTIONS, TOKENS, PORT, CHALLENGE_MONEY, MAINTENANCE_PAYOUT, RECOVERY,
+  EVENT_DRAW, EVENT_CARDS, TWIST_CARDS } from './content.js';
+import { CARDS, POOLS } from './cards.js';
 
 const clone = (s) => JSON.parse(JSON.stringify(s));
 const fmt = (n) => 'RM' + Math.abs(n).toLocaleString('en-MY');
@@ -38,6 +39,7 @@ export function newGame(entries, opts = {}) {
     maintenance: 0,       // unpaid-out Vessel Maintenance investments
     insurance: 0,         // unused Cargo Insurance protections
     recoveryUsed: false,
+    missTurns: 0,         // turns to skip (Port Congestion)
     turns: 0,
   }));
   const s = {
@@ -56,6 +58,7 @@ export function newGame(entries, opts = {}) {
     log: [],
     lastRoll: null,
     used: [],          // challenge cards in the discard pile
+    usedEvents: [],    // event cards in the discard pile
     seq: 0,
   };
   for (const p of players) addLedger(s, p, RULES.startCapital, 'Starting capital', true);
@@ -134,10 +137,12 @@ function landOn(s, p, rng) {
       note(s, `${p.name} reached a Port Checkpoint and owes a ${fmt(PORT.fee)} port fee.`);
       if (!charge(s, p, PORT.fee, 'Port fee', { then: 'port', space: space.n }, rng)) return s.pending ? s : endTurn(s);
       return portQuestion(s, p, space.n, rng);
-    case 'event':
-      // Event Cards are the next stage.
-      note(s, `Space ${space.n} (${space.label}) will draw its card once Event and Twist Cards are added.`);
-      return endTurn(s);
+    case 'event': {
+      const card = drawEvent(s, space, rng);
+      s.pending = { kind: 'event', player: p.id, space: space.n, card };
+      note(s, `${p.name} drew Event Card ${card}: ${eventById(card).title}`);
+      return s;
+    }
     case 'prep':
       note(s, `${p.name} is at Final Delivery Preparation. Nothing happens here.`);
       return endTurn(s);
@@ -148,6 +153,151 @@ function landOn(s, p, rng) {
 
 function portQuestion(s, p, space, rng) {
   return askCard(s, p, { context: 'port', space, difficulty: PORT.difficulty, topic: PORT.topic }, rng);
+}
+
+// ---------- event cards ----------
+
+export const eventById = (id) => EVENT_CARDS.find((c) => c.id === id);
+
+function drawEvent(s, space, rng) {
+  if (EVENT_DRAW === 'named' && space.event) return space.event;
+  let pool = EVENT_CARDS.filter((c) => !s.usedEvents.includes(c.id));
+  if (!pool.length) { s.usedEvents = []; pool = EVENT_CARDS.slice(); note(s, 'The Event Cards were reshuffled.'); }
+  const card = pool[Math.floor(rng() * pool.length)].id;
+  s.usedEvents.push(card);
+  return card;
+}
+
+// The player (or the Game Master for them) carries out the event card.
+export function resolveEvent(state, choiceId, rng = Math.random) {
+  const s = clone(state);
+  const ev = s.pending;
+  if (!ev || ev.kind !== 'event') fail('No Event Card is waiting.');
+  const card = eventById(ev.card);
+  const ch = card.choices.find((c) => c.id === choiceId);
+  if (!ch) fail('Choose one of the options on the card.');
+  const p = s.players.find((x) => x.id === ev.player);
+  s.pending = null;
+  if (ch.question) {
+    const q = ch.question;
+    let id;
+    if (q.pool) {
+      const ids = POOLS[q.pool].cards;
+      id = ids[Math.floor(rng() * ids.length)];
+    } else id = drawCard(s, q.difficulty, q.topic, rng);
+    const c = cardById(id);
+    s.pending = { kind: 'challenge', context: 'event', player: p.id, card: id, revealed: false, difficulty: c.difficulty,
+      space: ev.space, event: card.id, wrong: ch.wrong, cargoDamage: !!ch.cargoDamage };
+    note(s, `${p.name} answers ${id} for ${card.id}. Wrong: pay ${fmt(ch.wrong)}.`);
+    return s;
+  }
+  if (ch.receive) {
+    addLedger(s, p, ch.receive, `${card.id} ${card.title}`);
+    note(s, `${p.name} received ${fmt(ch.receive)}.`);
+  }
+  if (ch.missTurns) {
+    p.missTurns += ch.missTurns;
+    note(s, `${p.name} will miss the next turn.`);
+  }
+  if (ch.back) {
+    const from = p.pos;
+    p.pos = Math.max(1, p.pos - ch.back);
+    note(s, `${p.name} moved back from space ${from} to ${p.pos}. The new space is not activated.`);
+  }
+  if (ch.pay) {
+    note(s, `${p.name} chose to pay ${fmt(ch.pay)}.`);
+    if (!charge(s, p, ch.pay, `${card.id} ${card.title}`, null, rng)) return s.pending ? s : endTurn(s);
+  }
+  return endTurn(s);
+}
+
+// ---------- twist cards ----------
+
+function startTwist(s, p, twist, rng) {
+  const t = TWIST_CARDS[twist];
+  note(s, `Twist Card ${t.id} ${t.title} activates for ${p.name}.`);
+  const tw = { kind: 'twist', twist, player: p.id, revealed: false };
+  if (t.mode === 'everyone') {
+    // Every player still in the game, starting with the landing player, in turn order.
+    const start = s.order.indexOf(p.id);
+    tw.queue = [...s.order.slice(start), ...s.order.slice(0, start)].filter((id) => !s.players.find((x) => x.id === id).bankrupt);
+    tw.i = 0;
+    tw.card = drawCard(s, t.question.difficulty, t.question.topic, rng);
+    tw.step = 'answer';
+  } else {
+    if (!opponents(s, p.id).length) { note(s, 'There is no opponent left to challenge, so the twist has no effect.'); return endTurn(s); }
+    tw.step = 'pick';
+  }
+  s.pending = tw;
+  return s;
+}
+
+const opponents = (s, pid) => s.players.filter((x) => x.id !== pid && !x.bankrupt).map((x) => x.id);
+
+export function pickOpponent(state, opponentId, rng = Math.random) {
+  const s = clone(state);
+  const tw = s.pending;
+  if (!tw || tw.kind !== 'twist' || tw.step !== 'pick') fail('No opponent needs to be chosen.');
+  if (!opponents(s, tw.player).includes(opponentId)) fail('Choose another company that is still in the game.');
+  const t = TWIST_CARDS[tw.twist];
+  tw.opponent = opponentId;
+  tw.queue = [tw.player, opponentId];
+  tw.i = 0;
+  tw.step = 'answer';
+  if (t.question) tw.card = drawCard(s, t.question.difficulty, t.question.topic, rng);
+  note(s, `${name(s, tw.player)} chose ${name(s, opponentId)} as the opponent.`);
+  return s;
+}
+
+// verdict: true/false for the player answering now ('everyone' and 'each'),
+// or the winning player's id, or 'none', for 'compare'.
+export function judgeTwist(state, verdict, rng = Math.random) {
+  const s = clone(state);
+  const tw = s.pending;
+  if (!tw || tw.kind !== 'twist' || tw.step !== 'answer') fail('No twist answer is waiting.');
+  const t = TWIST_CARDS[tw.twist];
+  if (tw.card && !tw.revealed) fail('Reveal the answer before judging.');
+  if (t.mode === 'compare') {
+    if (verdict !== 'none' && !tw.queue.includes(verdict)) fail('Pick one of the two players, or nobody.');
+    s.pending = null;
+    if (verdict === 'none') note(s, `Game Master: no stronger answer in ${t.title} Nobody receives money.`);
+    else {
+      const w = s.players.find((x) => x.id === verdict);
+      addLedger(s, w, t.prize, `${t.id} ${t.title}`);
+      note(s, `Game Master: ${w.name} gave the stronger legally supported answer and receives ${fmt(t.prize)}.`);
+    }
+    return endTurn(s);
+  }
+  const who = s.players.find((x) => x.id === tw.queue[tw.i]);
+  const correct = !!verdict;
+  note(s, `Game Master: ${who.name}'s answer to ${t.title} is ${correct ? 'correct' : 'wrong'}.`);
+  const saved = clone(tw);
+  s.pending = null;
+  if (correct) addLedger(s, who, t.correct, `${t.id} ${t.title} correct`);
+  else if (!charge(s, who, t.wrong, `${t.id} ${t.title} wrong`, { then: 'twist', twist: saved }, rng)) {
+    if (s.pending) return s;
+  }
+  return nextInTwist(s, saved, rng);
+}
+
+function nextInTwist(s, tw, rng) {
+  const t = TWIST_CARDS[tw.twist];
+  do tw.i += 1; while (tw.i < tw.queue.length && s.players.find((x) => x.id === tw.queue[tw.i]).bankrupt);
+  if (tw.i >= tw.queue.length) return endTurn(s);
+  tw.revealed = false;
+  if (t.mode === 'everyone') tw.card = drawCard(s, t.question.difficulty, t.question.topic, rng);
+  s.pending = tw;
+  return s;
+}
+
+// After a challenge on a twist space, the Twist Card follows (unless the player went bankrupt).
+function proceed(s, rng) {
+  if (s.twistDue) {
+    const t = s.twistDue; s.twistDue = null;
+    const p = s.players.find((x) => x.id === t.player);
+    if (!p.bankrupt) return startTwist(s, p, t.twist, rng);
+  }
+  return endTurn(s);
 }
 
 // ---------- challenge cards ----------
@@ -177,7 +327,7 @@ export const cardById = (id) => CARDS.find((c) => c.id === id);
 
 export function revealAnswer(state) {
   const s = clone(state);
-  if (!s.pending || s.pending.kind !== 'challenge') fail('No card is waiting.');
+  if (!s.pending || !(s.pending.kind === 'challenge' || (s.pending.kind === 'twist' && s.pending.card))) fail('No card is waiting.');
   s.pending.revealed = true;
   return s;
 }
@@ -203,7 +353,17 @@ export function judge(state, correct, rng = Math.random) {
         addLedger(s, p, MAINTENANCE_PAYOUT, 'Vessel Maintenance payout');
         note(s, `${p.name}'s Vessel Maintenance investment paid ${fmt(MAINTENANCE_PAYOUT)}.`);
       }
-    } else if (!charge(s, p, m.wrong, `${card.id} wrong`, null, rng)) return s.pending ? s : endTurn(s);
+    } else if (!charge(s, p, m.wrong, `${card.id} wrong`, null, rng)) { if (s.pending) return s; }
+    return proceed(s, rng);
+  }
+  if (q.context === 'event') {
+    if (correct) { note(s, `${p.name} avoids the ${q.event} penalty.`); return endTurn(s); }
+    if (q.cargoDamage && p.insurance > 0) {
+      p.insurance -= 1;
+      note(s, `${p.name}'s Cargo Insurance cancels the ${fmt(q.wrong)} Cargo Damage penalty.`);
+      return endTurn(s);
+    }
+    if (!charge(s, p, q.wrong, `${q.event} wrong`, null, rng) && s.pending) return s;
     return endTurn(s);
   }
   if (q.context === 'port') {
@@ -217,9 +377,12 @@ export function judge(state, correct, rng = Math.random) {
       addLedger(s, p, -q.owed, q.reason);
       note(s, `${p.name} paid the outstanding ${fmt(q.owed)}.`);
       if (q.then === 'port') return portQuestion(s, p, q.space, rng);
-      return endTurn(s);
+      if (q.then === 'twist') return nextInTwist(s, q.twist, rng);
+      return proceed(s, rng);
     }
     goBankrupt(s, p, q);
+    if (q.then === 'twist') return nextInTwist(s, q.twist, rng);
+    s.twistDue = null;
     return endTurn(s);
   }
   return endTurn(s);
@@ -263,27 +426,28 @@ export function chooseBusiness(state, optionId) {
 
 const active = (p) => !p.finished && !p.bankrupt;
 
-const TWIST_NAMES = { landmark: 'Landmark Ruling', cargo: 'Cargo Claim', charter: 'Charter Party Dispute' };
-
 function endTurn(s) {
-  if (s.twistDue) {
-    // Twist Card resolution is the next stage; the activation is recorded now.
-    const t = s.twistDue; s.twistDue = null;
-    const p = s.players.find((x) => x.id === t.player);
-    if (!p.bankrupt) note(s, `${TWIST_NAMES[t.twist]} Twist Card activates for ${p.name}. Twist Card rules are added in the next stage.`);
-  }
+  s.twistDue = null;
   s.turnsThisRound += 1;
+  const alive = s.players.filter((p) => !p.bankrupt);
+  if (s.players.length > 1 && alive.length === 1) return finish(s, `Every other company is bankrupt. ${alive[0].name} is the last surviving company.`);
+  if (!alive.length) return finish(s, 'Every company is bankrupt.');
   if (!s.players.some(active)) return finish(s, 'All remaining players have finished.');
   // Find the next active player; passing the end of the order starts a new round.
-  let i = s.turn, wrapped = false;
-  do {
+  // A player with a missed turn (Port Congestion) is skipped once.
+  let i = s.turn;
+  for (;;) {
     i += 1;
-    if (i >= s.order.length) { i = 0; wrapped = true; }
-  } while (!active(s.players.find((p) => p.id === s.order[i])));
-  if (wrapped) {
-    if (s.timeUp) return finish(s, 'Time is up and the final round is complete.');
-    s.round += 1;
-    s.turnsThisRound = 0;
+    if (i >= s.order.length) {
+      i = 0;
+      if (s.timeUp) return finish(s, 'Time is up and the final round is complete.');
+      s.round += 1;
+      s.turnsThisRound = 0;
+    }
+    const q = s.players.find((p) => p.id === s.order[i]);
+    if (!active(q)) continue;
+    if (q.missTurns > 0) { q.missTurns -= 1; s.turnsThisRound += 1; note(s, `${q.name} misses this turn (Port Congestion).`); continue; }
+    break;
   }
   s.turn = i;
   return s;

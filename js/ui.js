@@ -1,5 +1,5 @@
 // Trade Life screens. All rules live in engine.js; this file only draws and calls it.
-import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT } from './content.js';
+import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT, TWIST_CARDS, EVENT_DRAW } from './content.js';
 import { REFERENCE_CASES, CARD_STATUS } from './cards.js';
 import * as E from './engine.js';
 import * as N from './net.js';
@@ -88,7 +88,7 @@ function tileText(s, st) {
   const fs = big ? 25 : 16, lh = 18;
   const y0 = big ? 22 : 18 - ((lines.length - 1) * lh) / 2 + 4;
   let tag = '';
-  if (TAG[s.type]) tag = `<text x="${s.difficulty ? -4 : 44}" y="-24" text-anchor="${s.difficulty ? 'middle' : 'end'}" font-size="12.5" font-weight="800" fill="${st.ink}" opacity=".9">${TAG[s.type]}</text>`;
+  if (TAG[s.type]) tag = `<text x="${s.difficulty ? -20 : 44}" y="-25" text-anchor="${s.difficulty ? 'start' : 'end'}" font-size="${s.difficulty ? 11 : 12.5}" font-weight="800" fill="${st.ink}" opacity=".9">${TAG[s.type]}</text>`;
   if (s.difficulty) {
     const col = DECK[s.difficulty];
     tag += `<g transform="translate(34 -30)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="${col}"/><text y="6" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${ABBR[s.difficulty]}</text></g>`;
@@ -261,7 +261,7 @@ function renderPlay() {
   $('plist').innerHTML = g.order.map((id) => {
     const q = g.players.find((x) => x.id === id);
     const st = q.bankrupt ? 'Bankrupt' : q.finished ? 'Finished' : `Space ${q.pos}`;
-    const extra = [q.maintenance ? `Maintenance ×${q.maintenance}` : '', q.insurance ? `Insurance ×${q.insurance}` : ''].filter(Boolean).join(' · ');
+    const extra = [q.maintenance ? `Maintenance ×${q.maintenance}` : '', q.insurance ? `Insurance ×${q.insurance}` : '', q.missTurns ? 'Misses next turn' : ''].filter(Boolean).join(' · ');
     return `<li class="${q.id === p.id ? 'now' : ''}">${shipIcon(q.token, 36)}<div><div class="nm">${esc(q.name)}${isClient() && app.me.pid === q.id ? ' <span class="mine">(you)</span>' : ''}</div><div class="st">${st}${extra ? ' · ' + extra : ''}</div></div><div class="cap">${rm(q.capital)}</div></li>`;
   }).join('');
   $('log').innerHTML = g.log.slice().reverse().map((l) => `<li>${esc(l.text)}</li>`).join('');
@@ -292,11 +292,12 @@ function spaceHelp(s) {
     }
     case 'business': return 'Choose one: Vessel Maintenance (pay RM1,000), Cargo Insurance (pay RM1,500) or Save Capital.';
     case 'port': return `Pay a ${rm(PORT.fee)} port fee, then answer one Recall question: correct earns ${rm(PORT.reward)}, wrong earns nothing.`;
-    case 'event': return 'Event space. Event Cards are added in the next stage.';
+    case 'event': return EVENT_DRAW === 'named' && s.event ? `Event space: draw Event Card ${s.event}.` : 'Event space: draw a random Event Card from the red deck of 10 and do what it says.';
     case 'twist': {
       const m = CHALLENGE_MONEY[s.difficulty];
       const topic = s.topic === 'Any' ? 'any topic' : s.topic;
-      return `Landing here only: answer a ${s.difficulty} card on ${topic} (correct +${rm(m.correct)}, wrong \u2212${rm(m.wrong)}), then the ${s.label} Twist Card activates. Twist Cards are added in the next stage.`;
+      const tc = TWIST_CARDS[s.twist];
+      return `Landing here only: answer a ${s.difficulty} card on ${topic} (correct +${rm(m.correct)}, wrong \u2212${rm(m.wrong)}), then the ${tc.title} Twist Card activates: ${tc.rules.join(' ')}`;
     }
     case 'prep': return 'Final Delivery Preparation: no question and no money.';
   }
@@ -326,6 +327,7 @@ function cardBlock(cardId, revealed) {
 function stakes(q) {
   if (q.context === 'port') return [`+${rm(PORT.reward)}`, 'No money'];
   if (q.context === 'recovery') return [`+${rm(RECOVERY.reward)}, then pay ${rm(q.owed)}`, `No money; ${rm(q.owed)} still owed`];
+  if (q.context === 'event') return ['No penalty', `\u2212${rm(q.wrong)}${q.cargoDamage ? ' (Cargo Insurance cancels it)' : ''}`];
   const m = CHALLENGE_MONEY[q.difficulty];
   return [`+${rm(m.correct)}${q.shipInspection ? ' (plus maintenance payout if invested)' : ''}`, `\u2212${rm(m.wrong)}`];
 }
@@ -337,7 +339,18 @@ function renderModal() {
   if (!q) return;
   const p = g.players.find((x) => x.id === q.player);
   const box = $('mBox');
-  if (q.kind === 'business') {
+  if (q.kind === 'event') {
+    const c = E.eventById(q.card);
+    box.innerHTML = `<h3 id="mTitle">Event Card</h3>
+      <p class="who">${esc(p.name)} landed on space ${q.space} (${esc(BOARD[q.space - 1].label)}) and drew a red card.</p>
+      <div class="evcard"><div class="qhead"><span>Event card ${esc(c.id)}</span></div><p class="et">${esc(c.title)}</p><p>${esc(c.text)}</p><p class="ee">${esc(c.effect)}</p></div>
+      ${mine(p.id) ? '' : `<p class="who">Waiting for ${esc(p.name)}.</p>`}
+      <div class="opts">${c.choices.map((o) => `<button class="opt" data-evc="${o.id}" ${mine(p.id) ? '' : 'disabled'}><b>${esc(o.label)}</b></button>`).join('')}</div>
+      <p class="err" id="mErr" role="alert"></p>`;
+  } else if (q.kind === 'twist') {
+    box.innerHTML = twistHTML(g, q, p);
+    if (q.step === 'answer') tickCard();
+  } else if (q.kind === 'business') {
     box.innerHTML = `<h3 id="mTitle">Business Opportunity</h3>
       <p class="who">${esc(p.name)} landed on space ${q.space} with ${rm(p.capital)}. Choose one option.</p>
       ${mine(p.id) ? '' : `<p class="who">Waiting for ${esc(p.name)} to choose.</p>`}
@@ -347,7 +360,7 @@ function renderModal() {
   } else {
     const sp = q.space ? BOARD[q.space - 1] : null;
     const title = q.context === 'port' ? 'Port Checkpoint' : q.context === 'recovery' ? 'Business Recovery Opportunity'
-      : sp.type === 'twist' ? `${sp.label}: normal challenge` : sp.label;
+      : q.context === 'event' ? `${q.event} ${E.eventById(q.event).title}` : sp.type === 'twist' ? `${sp.label}: normal challenge` : sp.label;
     const sub = q.context === 'recovery' ? `${p.name} is in financial distress and owes ${rm(q.owed)}. Answer this Analysis card to receive ${rm(RECOVERY.reward)}.`
       : `${p.name}, read the question aloud and answer within 60 seconds.`;
     const key = q.card + ':' + g.seq;
@@ -364,6 +377,36 @@ function renderModal() {
   }
   const first = box.querySelector('button:not(:disabled)');
   if (first && !$('modal').contains(document.activeElement)) first.focus();
+}
+
+function twistHTML(g, q, p) {
+  const t = TWIST_CARDS[q.twist];
+  const nm = (id) => esc(g.players.find((x) => x.id === id).name);
+  const head = `<h3 id="mTitle">Twist Card</h3>
+    <div class="twcard"><div class="qhead"><span>Special Twist ${esc(t.id.slice(1))}</span></div><p class="et">${esc(t.title)}</p><p>${esc(t.text)}</p>
+    <ul>${t.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><p class="ll">Legal learning: ${esc(t.learning)}</p></div>`;
+  if (q.step === 'pick') {
+    const opps = g.players.filter((x) => x.id !== p.id && !x.bankrupt);
+    return head + `<p class="who">${mine(p.id) ? `${esc(p.name)}, choose one opponent.` : `Waiting for ${esc(p.name)} to choose an opponent.`}</p>
+      <div class="opts">${opps.map((o) => `<button class="opt" data-opp="${o.id}" ${mine(p.id) ? '' : 'disabled'}><b>${esc(o.name)}</b><span>${rm(o.capital)}</span></button>`).join('')}</div>
+      <p class="err" id="mErr" role="alert"></p>`;
+  }
+  const key = (q.card || q.twist) + ':' + q.i + ':' + g.seq;
+  if (!app.cardClock || app.cardClock.key.split(':').slice(0, 2).join(':') !== key.split(':').slice(0, 2).join(':')) app.cardClock = { key, start: Date.now() };
+  let who, buttons;
+  if (t.mode === 'compare') {
+    who = `${nm(q.queue[0])} and ${nm(q.queue[1])} both answer this question.`;
+    buttons = `<p class="gml">Game Master: who gave the stronger legally supported answer?</p><div class="gmb">${q.queue.map((id) => `<button class="good" data-tj="${id}">${nm(id)} <small>+${rm(t.prize)}</small></button>`).join('')}<button class="badb" data-tj="none">Equally correct, or neither <small>No money</small></button></div>`;
+  } else {
+    const cur = q.queue[q.i];
+    who = t.mode === 'everyone' ? `${nm(cur)} answers now (${q.i + 1} of ${q.queue.length}).` : `${nm(cur)} explains now (${q.i + 1} of 2).`;
+    buttons = `<p class="gml">Game Master: judge ${nm(cur)}\u2019s answer.</p><div class="gmb"><button class="good" data-tj="1">Correct <small>+${rm(t.correct)}</small></button><button class="badb" data-tj="0">Wrong <small>\u2212${rm(t.wrong)}</small></button></div>`;
+  }
+  const body = q.card ? cardBlock(q.card, q.revealed)
+    : `<div class="qcard" style="--deck:#140f2b"><div class="qhead"><span>${esc(t.title)}</span></div><p class="q">${esc(t.prompt)}</p></div>`;
+  const gm = isClient() ? `<p class="gml">${q.card && !q.revealed ? 'Answer aloud. The Game Master will reveal the answer and judge it.' : 'The Game Master is judging.'}</p>`
+    : q.card && !q.revealed ? `<button class="gold" id="revealBtn">Game Master: reveal the answer</button>` : buttons;
+  return head + `<p class="who">${who} <span class="timer" id="cTimer"></span></p>${body}<div class="gm">${gm}</div><p class="err" id="mErr" role="alert"></p>`;
 }
 
 function tickCard() {
@@ -407,8 +450,11 @@ function act(fn, errEl) {
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button, .sp');
   if (!t) return;
-  if (isClient() && (t.dataset.oroll || t.id === 'rollBtn' || t.dataset.biz)) {
-    if (t.dataset.biz) client?.send({ t: 'biz', option: t.dataset.biz }); else client?.send({ t: 'roll' });
+  if (isClient() && (t.dataset.oroll || t.id === 'rollBtn' || t.dataset.biz || t.dataset.evc || t.dataset.opp)) {
+    if (t.dataset.biz) client?.send({ t: 'biz', option: t.dataset.biz });
+    else if (t.dataset.evc) client?.send({ t: 'event', choice: t.dataset.evc });
+    else if (t.dataset.opp) client?.send({ t: 'pick', opponent: t.dataset.opp });
+    else client?.send({ t: 'roll' });
     return;
   }
   if (t.id === 'newBtn') { endOnline(); app.mode = 'local'; app.game = null; app.setup = app.setup || freshSetup(); show('setup'); }
@@ -454,6 +500,9 @@ document.addEventListener('click', (ev) => {
   else if (t.dataset.biz) { act((g) => E.chooseBusiness(g, t.dataset.biz), $('mErr')); $('rollBtn')?.focus(); }
   else if (t.id === 'revealBtn') act((g) => E.revealAnswer(g), $('mErr'));
   else if (t.dataset.judge) { act((g) => E.judge(g, t.dataset.judge === '1'), $('mErr')); $('rollBtn')?.focus(); }
+  else if (t.dataset.evc) { act((g) => E.resolveEvent(g, t.dataset.evc), $('mErr')); $('rollBtn')?.focus(); }
+  else if (t.dataset.opp) act((g) => E.pickOpponent(g, t.dataset.opp), $('mErr'));
+  else if (t.dataset.tj) { act((g) => E.judgeTwist(g, t.dataset.tj === '1' ? true : t.dataset.tj === '0' ? false : t.dataset.tj), $('mErr')); $('rollBtn')?.focus(); }
   else if (t.id === 'tieStart' || t.id === 'tieAgain') act((g) => E.startTieBreak(g));
   else if (t.id === 'tieReveal') act((g) => E.revealTie(g));
   else if (t.dataset.tiewin) act((g) => E.settleTie(g, t.dataset.tiewin));
@@ -572,6 +621,8 @@ function hostMessage(c, d) {
     if (d.t === 'roll' && g.phase === 'order') act((x) => E.rollForOrder(x, pid, E.rollDie()));
     else if (d.t === 'roll' && g.phase === 'play' && !g.pending && E.currentPlayer(g).id === pid) act((x) => E.takeTurn(x, E.rollDie()));
     else if (d.t === 'biz' && g.pending && g.pending.kind === 'business' && g.pending.player === pid) act((x) => E.chooseBusiness(x, String(d.option)));
+    else if (d.t === 'event' && g.pending && g.pending.kind === 'event' && g.pending.player === pid) act((x) => E.resolveEvent(x, String(d.choice)));
+    else if (d.t === 'pick' && g.pending && g.pending.kind === 'twist' && g.pending.step === 'pick' && g.pending.player === pid) act((x) => E.pickOpponent(x, String(d.opponent)));
   } catch (e) { if (!(e instanceof E.RuleError)) throw e; }
 }
 function renderLobby() {

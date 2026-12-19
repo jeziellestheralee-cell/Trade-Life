@@ -155,3 +155,14 @@ footer{color:var(--soft);font-size:13px;padding:18px 0 28px;border-top:1px solid
 .joinrow #jCode{font-family:"Baloo 2",sans-serif;font-size:28px;letter-spacing:.2em;text-transform:uppercase;max-width:260px}
 .joinrow .toks{grid-column:auto;margin-top:6px}
 .mine{color:var(--gold);font-weight:800}
+/* Event (red) and Twist (dark) cards */
+.evcard,.twcard{border-radius:16px;overflow:hidden;margin-bottom:14px;padding:0 0 12px}
+.evcard{background:#d63b33;color:#fff;border:3px solid #a8261f}
+.twcard{background:#140f2b;color:#fff;border:3px solid #f2b632}
+.evcard .qhead{background:#a8261f}.twcard .qhead{background:#f2b632;color:#140f2b}
+.evcard p,.twcard p{margin:6px 16px 0;font-size:16px;line-height:1.4}
+.evcard .et,.twcard .et{font-family:'Baloo 2',sans-serif;font-size:24px;font-weight:800;margin-top:10px}
+.twcard .et{color:#ffd36b}
+.evcard .ee{background:rgba(255,255,255,.16);border-radius:10px;padding:8px 12px;font-weight:800}
+.twcard ul{margin:8px 16px 0;padding-left:20px;font-size:15px;line-height:1.45}
+.twcard .ll{font-size:14px;color:#ffd36b;font-weight:700}

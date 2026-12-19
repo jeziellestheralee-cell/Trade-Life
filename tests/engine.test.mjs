@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, rollForOrder, takeTurn, chooseBusiness, timeExpired, currentPlayer, standings, revealAnswer, judge, cardById, startTieBreak, revealTie, settleTie } from '../js/engine.js';
+import { newGame, rollForOrder, takeTurn, chooseBusiness, timeExpired, currentPlayer, standings, revealAnswer, judge, cardById, startTieBreak, revealTie, settleTie,
+  resolveEvent, pickOpponent, judgeTwist } from '../js/engine.js';
 import { CARDS } from '../js/cards.js';
-import { BOARD } from '../js/content.js';
+import { BOARD, EVENT_CARDS } from '../js/content.js';
 
 const two = () => newGame([{ name: 'Aina', token: 'container' }, { name: 'Ben', token: 'tanker' }]);
 const three = () => newGame([{ name: 'A', token: 'container' }, { name: 'B', token: 'tanker' }, { name: 'C', token: 'bulk' }]);
+const started3 = () => rollForOrder(rollForOrder(rollForOrder(three(), 'p1', 6), 'p2', 2), 'p3', 1);
 const started = (g = two()) => rollForOrder(rollForOrder(g, 'p1', 6), 'p2', 2);
 
 test('board has 30 spaces with confirmed spaces in place', () => {
@@ -52,8 +54,9 @@ test('starting order: only tied highest players roll again', () => {
 test('movement and turn order', () => {
   let g = started();
   assert.equal(currentPlayer(g).id, 'p1');
-  g = takeTurn(g, 5); // 1 -> 6 (event, not active yet)
-  assert.equal(g.players[0].pos, 6);
+  g = takeTurn(g, 4); // 1 -> 5 (challenge)
+  assert.equal(g.players[0].pos, 5);
+  g = judge(revealAnswer(g), true);
   assert.equal(currentPlayer(g).id, 'p2');
 });
 
@@ -91,11 +94,12 @@ test('FINISH: stop at 30, RM3,000 once, no more turns, game ends when all finish
 test('time limit completes the current round', () => {
   let g = rollForOrder(rollForOrder(rollForOrder(three(), 'p1', 6), 'p2', 2), 'p3', 1);
   // order p1, p2, p3
-  g = takeTurn(g, 5);
+  const ev = (x) => { x.pending.card = 'E03'; return resolveEvent(x, 'ok'); }; // land on 6; E03 just pays
+  g = ev(takeTurn(g, 5, () => 0.25));
   g = timeExpired(g);
   assert.equal(g.phase, 'play');
-  g = takeTurn(g, 5);
-  g = takeTurn(g, 5);
+  g = ev(takeTurn(g, 5, () => 0.25));
+  g = ev(takeTurn(g, 5, () => 0.25));
   assert.equal(g.phase, 'over');
   assert.ok(g.players.every((p) => p.turns === 1));
 });
@@ -194,7 +198,7 @@ test('distress: recovery question, then pay; bankrupt if still short', () => {
 });
 
 test('distress after recovery is used means bankruptcy', () => {
-  let g = at(started(), 7);
+  let g = at(started3(), 7);
   g.players[0].capital = 1000; g.players[0].recoveryUsed = true;
   g = takeTurn(g, 6, zero);
   g = judge(revealAnswer(g), false);
@@ -226,13 +230,132 @@ test('twist spaces: normal Analysis challenge with its topic, then the twist act
   assert.equal(c.difficulty, 'Analysis'); assert.equal(c.topic, 'Limitation Clause');
   g = judge(revealAnswer(g), true);
   assert.equal(g.players[0].capital, 12500);
-  assert.ok(g.log.some((l) => l.text.startsWith('Cargo Claim Twist Card activates')));
+  assert.equal(g.pending.kind, 'twist'); assert.equal(g.pending.twist, 'cargo');
   let h = at(started(), 10);
   h = takeTurn(h, 3, zero); // pass 11, land on 13 (no twist)
   h = judge(revealAnswer(h), true);
-  assert.ok(!h.log.some((l) => l.text.includes('Twist Card activates')));
+  assert.equal(h.pending, null);
 });
 
 test('no card has a case assigned until the group verifies it', () => {
   assert.ok(CARDS.every((c) => c.authority.cases.length === 0 && c.authority.status === 'pending'));
+});
+
+// ---------- events ----------
+const onEvent = (g, card) => { g = at(g, 3); g = takeTurn(g, 3, zero); g.pending.card = card; return g; }; // land on 6
+
+test('event spaces draw a random card from all 10 and discard it', () => {
+  let g = at(started(), 3);
+  g = takeTurn(g, 3, zero);
+  assert.equal(g.pending.kind, 'event'); assert.equal(g.pending.card, 'E01');
+  assert.deepEqual(g.usedEvents, ['E01']);
+  assert.equal(EVENT_CARDS.length, 10);
+});
+
+test('E01 Storm: pay RM1,000 or move back 2 spaces without activating the new space', () => {
+  const g = onEvent(started(), 'E01');
+  const pay = resolveEvent(g, 'pay');
+  assert.equal(pay.players[0].capital, 9000); assert.equal(currentPlayer(pay).id, 'p2');
+  const back = resolveEvent(g, 'back');
+  assert.equal(back.players[0].pos, 4); assert.equal(back.players[0].capital, 10000);
+  assert.equal(back.pending, null); assert.equal(currentPlayer(back).id, 'p2');
+});
+
+test('E02 Port Congestion: miss one turn', () => {
+  let g = resolveEvent(onEvent(started3(), 'E02'), 'ok');
+  assert.equal(currentPlayer(g).id, 'p2');
+  g = judge(revealAnswer(takeTurn(g, 1, zero)), true); // p2 to space 2
+  g = judge(revealAnswer(takeTurn(g, 1, zero)), true); // p3 to space 2
+  assert.equal(currentPlayer(g).id, 'p2'); // p1 skipped
+  assert.equal(g.players[0].missTurns, 0);
+});
+
+test('E03 and E06 pay out', () => {
+  assert.equal(resolveEvent(onEvent(started(), 'E03'), 'ok').players[0].capital, 11500);
+  assert.equal(resolveEvent(onEvent(started(), 'E06'), 'ok').players[0].capital, 12000);
+});
+
+test('question events use their pools and only the event money applies', () => {
+  const pools = { E04: ['A05', 'A13', 'AN04'], E05: ['A04', 'A06', 'AN03'], E07: ['R10', 'R11', 'A08'], E08: ['R13', 'A07', 'AN06'], E09: ['R12', 'A10', 'A11', 'AN07'] };
+  const wrong = { E04: 2000, E05: 2000, E07: 1000, E08: 2500, E09: 2000 };
+  for (const [ev, ids] of Object.entries(pools)) {
+    const g = resolveEvent(onEvent(started(), ev), 'ok', zero);
+    assert.ok(ids.includes(g.pending.card), ev);
+    assert.equal(judge(revealAnswer(g), true).players[0].capital, 10000);
+    assert.equal(judge(revealAnswer(g), false).players[0].capital, 10000 - wrong[ev]);
+  }
+});
+
+test('Cargo Insurance cancels the Cargo Damage (E04) penalty once', () => {
+  let g = onEvent(started(), 'E04'); g.players[0].insurance = 1;
+  g = judge(revealAnswer(resolveEvent(g, 'ok')), false);
+  assert.equal(g.players[0].capital, 10000); assert.equal(g.players[0].insurance, 0);
+  let h = onEvent(started(), 'E05'); h.players[0].insurance = 1;
+  h = judge(revealAnswer(resolveEvent(h, 'ok')), false);
+  assert.equal(h.players[0].capital, 8000); assert.equal(h.players[0].insurance, 1);
+});
+
+test('E10 Delayed Delivery: pay RM1,000, or answer an Application card', () => {
+  const g = onEvent(started(), 'E10');
+  assert.equal(resolveEvent(g, 'pay').players[0].capital, 9000);
+  const q = resolveEvent(g, 'answer');
+  assert.equal(cardById(q.pending.card).difficulty, 'Application');
+  assert.equal(judge(revealAnswer(q), true).players[0].capital, 10000);
+  assert.equal(judge(revealAnswer(q), false).players[0].capital, 9000);
+});
+
+// ---------- twists ----------
+const onTwist = (g, space) => { g = at(g, space - 6); g = takeTurn(g, 6, zero); return judge(revealAnswer(g), true); };
+
+test('Landmark Ruling: every player answers a Recall Implied Duties card, +RM1,000 / -RM500', () => {
+  let g = onTwist(started3(), 11);
+  assert.equal(g.players[0].capital, 12500);
+  assert.deepEqual(g.pending.queue, ['p1', 'p2', 'p3']);
+  for (const v of [true, false, true]) {
+    const c = cardById(g.pending.card);
+    assert.equal(c.difficulty, 'Recall'); assert.equal(c.topic, 'Implied Duties');
+    assert.throws(() => judgeTwist(g, v));
+    g = judgeTwist(revealAnswer(g), v);
+  }
+  assert.deepEqual(g.players.map((p) => p.capital), [13500, 9500, 11000]);
+  assert.equal(g.pending, null); assert.equal(currentPlayer(g).id, 'p2');
+});
+
+test('Cargo Claim: choose an opponent, same Analysis card, stronger answer gets RM2,000', () => {
+  let g = onTwist(started3(), 16);
+  assert.equal(g.pending.step, 'pick');
+  assert.throws(() => pickOpponent(g, 'p1'));
+  g = pickOpponent(g, 'p3');
+  assert.equal(cardById(g.pending.card).difficulty, 'Analysis');
+  const won = judgeTwist(revealAnswer(g), 'p3');
+  assert.equal(won.players[2].capital, 12000); assert.equal(won.players[0].capital, 12500);
+  const none = judgeTwist(revealAnswer(g), 'none');
+  assert.deepEqual(none.players.map((p) => p.capital), [12500, 10000, 10000]);
+  assert.equal(currentPlayer(none).id, 'p2');
+});
+
+test('Charter Party Dispute: both explain, each judged: +RM1,500 / -RM1,000', () => {
+  let g = pickOpponent(onTwist(started(), 18), 'p2');
+  assert.equal(g.pending.card, undefined);
+  g = judgeTwist(g, true); g = judgeTwist(g, false);
+  assert.deepEqual(g.players.map((p) => p.capital), [14000, 9000]);
+  assert.equal(currentPlayer(g).id, 'p2');
+});
+
+test('a twist penalty can lead to distress and recovery, then the twist continues', () => {
+  let g = onTwist(started3(), 11);
+  g.players[1].capital = 300;
+  g = judgeTwist(revealAnswer(g), true);
+  g = judgeTwist(revealAnswer(g), false); // p2 cannot pay 500
+  assert.equal(g.pending.context, 'recovery'); assert.equal(g.pending.player, 'p2');
+  g = judge(revealAnswer(g), true); // +2,000 then pays 500
+  assert.equal(g.players[1].capital, 1800);
+  assert.equal(g.pending.kind, 'twist'); assert.equal(g.pending.queue[g.pending.i], 'p3');
+});
+
+test('last surviving company wins when every other company is bankrupt', () => {
+  let g = at(started(), 7);
+  g.players[0].capital = 1000; g.players[0].recoveryUsed = true;
+  g = judge(revealAnswer(takeTurn(g, 6, zero)), false);
+  assert.equal(g.phase, 'over'); assert.equal(g.results.winner, 'p2');
 });
