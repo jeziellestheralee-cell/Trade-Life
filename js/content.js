@@ -6,13 +6,13 @@ export const RULES = {
   minPlayers: 2,
   maxPlayers: 6,
   startCapital: 10000,     // RM, every player
-  boardSize: 30,           // spaces, START (1) to FINISH (30)
+  boardSize: 100,          // spaces, START (1) to FINISH (100)
   finishReward: 3000,      // RM, paid once on reaching FINISH
-  dieSides: 6,             // one six-sided die
+  spinMax: 10,             // spinning wheel numbered 1 to 10
   timeLimits: [30, 35, 40, 45], // minutes; recommended 30–45
 };
 
-// Business Opportunity options (spaces 3 and 14)
+// Business Opportunity options
 export const BUSINESS_OPTIONS = [
   { id: 'maintenance', label: 'Vessel Maintenance', cost: 1000,
     text: 'Pay RM1,000. Receive RM2,000 after correctly answering a future Ship Inspection question.' },
@@ -33,9 +33,10 @@ export const SPACE_TYPES = {
   port:      { name: 'Port Checkpoint' },
   twist:     { name: 'Twist Card' },
   prep:      { name: 'Preparation' },
+  sea:       { name: 'Open Sea' },
 };
 
-// Port Checkpoint (spaces 9 and 23)
+// Port Checkpoint (stops 9 and 23 = board spaces 25 and 73)
 export const PORT = { fee: 500, difficulty: 'Recall', topic: 'Any', reward: 1000 };
 
 // Challenge results by difficulty
@@ -45,15 +46,17 @@ export const CHALLENGE_MONEY = {
   Analysis:    { correct: 2500, wrong: 2000 },
 };
 
-export const MAINTENANCE_PAYOUT = 2000; // paid when the Ship Inspection question (space 5) is answered correctly
+export const MAINTENANCE_PAYOUT = 2000; // paid when the Ship Inspection question (stop 5 = board space 16) is answered correctly
 export const RECOVERY = { threshold: 3000, reward: 2000, difficulty: 'Analysis' };
 
-// The 30-space board, confirmed by Faris on 19 Dec 2026.
-// Twist spaces (11, 16, 18): the player answers the normal Analysis challenge first,
+// The route: START, then the 28 activity spaces in the order Faris confirmed on 19 Dec 2026
+// (numbered 2 to 29 below), then FINISH. On the 100-space board (19 Dec 2026) the activity
+// spaces sit 2 to 5 spaces apart; every space in between is plain open sea (nothing happens).
+// Twist spaces: the player answers the normal Analysis challenge first,
 // then the Twist Card activates. Landing only; passing does nothing.
 const ch = (label, difficulty, topic, extra = {}) => ({ type: 'challenge', label, difficulty, topic, ...extra });
 const ev = (label, event) => ({ type: 'event', label, event });
-const SPACES = {
+const SPACES_BY_STOP = {
   1:  { type: 'start', label: 'START' },
   2:  ch('Charter Party', 'Recall', 'Charter Party'),
   3:  { type: 'business', label: 'Business Opportunity' },
@@ -86,7 +89,16 @@ const SPACES = {
   30: { type: 'finish', label: 'FINISH' },
 };
 
-export const BOARD = Array.from({ length: RULES.boardSize }, (_, i) => ({ n: i + 1, ...SPACES[i + 1] }));
+// Distance from each stop to the next (29 gaps, each 2 to 5, adding up to 99).
+export const GAPS = [3, 5, 4, 3, 3, 2, 2, 2, 3, 5, 3, 3, 2, 4, 3, 4, 3, 4, 4, 5, 3, 2, 4, 5, 5, 3, 3, 2, 5];
+
+// STOP[k] is the board space of stop k (k = 1 START ... 30 FINISH).
+export const STOP = [null, 1];
+for (const g of GAPS) STOP.push(STOP[STOP.length - 1] + g);
+const AT = {};
+for (let k = 1; k <= 30; k++) AT[STOP[k]] = { stop: k, ...SPACES_BY_STOP[k] };
+
+export const BOARD = Array.from({ length: RULES.boardSize }, (_, i) => ({ n: i + 1, ...(AT[i + 1] || { type: 'sea', label: 'Open Sea' }) }));
 
 // Company tokens: one per player, each unique.
 export const TOKENS = [

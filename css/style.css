@@ -166,3 +166,8 @@ footer{color:var(--soft);font-size:13px;padding:18px 0 28px;border-top:1px solid
 .evcard .ee{background:rgba(255,255,255,.16);border-radius:10px;padding:8px 12px;font-weight:800}
 .twcard ul{margin:8px 16px 0;padding-left:20px;font-size:15px;line-height:1.45}
 .twcard .ll{font-size:14px;color:#ffd36b;font-weight:700}
+/* spinning wheel */
+.wheelbox{display:grid;place-items:center;padding:4px 0}
+.wheelbox svg{max-width:100%;height:auto;filter:drop-shadow(0 6px 12px #0007)}
+#wheelRot{transform-origin:0 0}
+.spinbtn{width:100%;font-size:22px;min-height:56px;letter-spacing:.5px}

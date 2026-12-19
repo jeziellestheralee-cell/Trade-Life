@@ -1,6 +1,6 @@
 # Trade Life: The Shipping Journey
 
-A browser version of Group 4's board game on Carriage of Goods by Sea (the common law approach). Two to six shipping companies sail a 30-space route, answer challenge cards judged by a Game Master, and manage their capital.
+A browser version of Group 4's board game on Carriage of Goods by Sea (the common law approach). Two to six shipping companies spin a 1–10 wheel and sail a 100-space route, answer challenge cards judged by a Game Master, and manage their capital.
 
 - `js/engine.js`: game rules (no screen code)
 - `js/content.js`: board spaces, money values, Event Cards and Twist Cards

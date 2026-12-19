@@ -1,9 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, rollForOrder, takeTurn, chooseBusiness, timeExpired, currentPlayer, standings, revealAnswer, judge, cardById, startTieBreak, revealTie, settleTie,
-  resolveEvent, pickOpponent, judgeTwist } from '../js/engine.js';
+  resolveEvent, pickOpponent, judgeTwist, spinWheel } from '../js/engine.js';
 import { CARDS, POOLS } from '../js/cards.js';
-import { BOARD, EVENT_CARDS } from '../js/content.js';
+import { BOARD, EVENT_CARDS, STOP, GAPS } from '../js/content.js';
+
+// Tests count in stops (1 START ... 30 FINISH); STOP[k] is the board space of stop k.
+const stopOf = (pos) => STOP.indexOf(pos);
+// Move the current player forward n stops: placed one space short of the target stop, then spin 1.
+function move(g, n, rng) {
+  g = JSON.parse(JSON.stringify(g));
+  const p = currentPlayer(g);
+  const k = Math.min(30, stopOf(p.pos) + n);
+  p.pos = STOP[k] - 1;
+  return takeTurn(g, 1, rng);
+}
 
 const two = () => newGame([{ name: 'Aina', token: 'container' }, { name: 'Ben', token: 'tanker' }]);
 const three = () => newGame([{ name: 'A', token: 'container' }, { name: 'B', token: 'tanker' }, { name: 'C', token: 'bulk' }]);
@@ -11,18 +22,23 @@ const started3 = () => rollForOrder(rollForOrder(rollForOrder(three(), 'p1', 6),
 const started = (g = two()) => rollForOrder(rollForOrder(g, 'p1', 6), 'p2', 2);
 
 test('board has 30 spaces with confirmed spaces in place', () => {
-  assert.equal(BOARD.length, 30);
+  assert.equal(BOARD.length, 100);
+  assert.equal(GAPS.length, 29); assert.ok(GAPS.every((d) => d >= 2 && d <= 5));
+  assert.equal(STOP[30], 100);
+  const stops = BOARD.filter((b) => b.type !== 'sea');
+  assert.equal(stops.length, 30); assert.deepEqual(stops.map((b) => b.n), STOP.slice(1));
+  const B = (k) => BOARD[STOP[k] - 1];
   assert.equal(BOARD[0].type, 'start');
   assert.ok(BOARD.every((b) => b.type));
-  assert.equal(BOARD[4].difficulty, 'Recall'); assert.equal(BOARD[4].topic, 'Implied Duties');
-  assert.equal(BOARD[23].type, 'legal'); assert.equal(BOARD[28].type, 'prep');
-  assert.deepEqual(BOARD.filter((b) => b.type === 'event').map((b) => b.n), [6, 12, 17, 21, 25]);
-  assert.equal(BOARD[29].type, 'finish');
-  for (const n of [3, 14]) assert.equal(BOARD[n - 1].type, 'business');
-  for (const n of [9, 23]) assert.equal(BOARD[n - 1].type, 'port');
-  assert.equal(BOARD[10].twist, 'landmark');
-  assert.equal(BOARD[15].twist, 'cargo');
-  assert.equal(BOARD[17].twist, 'charter');
+  assert.equal(B(5).difficulty, 'Recall'); assert.equal(B(5).topic, 'Implied Duties');
+  assert.equal(B(24).type, 'legal'); assert.equal(B(29).type, 'prep');
+  assert.deepEqual(BOARD.filter((b) => b.type === 'event').map((b) => b.stop), [6, 12, 17, 21, 25]);
+  assert.equal(BOARD[99].type, 'finish');
+  for (const n of [3, 14]) assert.equal(B(n).type, 'business');
+  for (const n of [9, 23]) assert.equal(B(n).type, 'port');
+  assert.equal(B(11).twist, 'landmark');
+  assert.equal(B(16).twist, 'cargo');
+  assert.equal(B(18).twist, 'charter');
 });
 
 test('setup: 2–6 players, names, unique tokens, RM10,000 each', () => {
@@ -54,35 +70,36 @@ test('starting order: only tied highest players roll again', () => {
 test('movement and turn order', () => {
   let g = started();
   assert.equal(currentPlayer(g).id, 'p1');
-  g = takeTurn(g, 4); // 1 -> 5 (challenge)
-  assert.equal(g.players[0].pos, 5);
+  g = takeTurn(g, 3, () => 0); // 1 -> 4 (stop 2, challenge)
+  assert.equal(g.players[0].pos, 4);
+  assert.throws(() => takeTurn(g, 11));
   g = judge(revealAnswer(g), true);
   assert.equal(currentPlayer(g).id, 'p2');
 });
 
 test('business opportunity: pay and track, turn waits for a choice', () => {
   let g = started();
-  g = takeTurn(g, 2); // p1 -> space 3
+  g = move(g, 2); // p1 -> stop 3
   assert.equal(g.pending.kind, 'business');
   assert.throws(() => takeTurn(g, 3));
   g = chooseBusiness(g, 'insurance');
   assert.equal(g.players[0].capital, 8500);
   assert.equal(g.players[0].insurance, 1);
   assert.equal(currentPlayer(g).id, 'p2');
-  g = takeTurn(g, 2); // p2 -> 3
+  g = move(g, 2); // p2 -> stop 3
   g = chooseBusiness(g, 'maintenance');
   assert.equal(g.players[1].capital, 9000);
   assert.equal(g.players[1].maintenance, 1);
 });
 
-test('FINISH: stop at 30, RM3,000 once, no more turns, game ends when all finish', () => {
+test('FINISH: stop at 100, RM3,000 once, no more turns, game ends when all finish', () => {
   let g = started();
-  g.players[0].pos = 27; g.players[1].pos = 28;
-  g = takeTurn(g, 6); // p1 overshoots -> 30
-  assert.equal(g.players[0].pos, 30);
+  g.players[0].pos = 95; g.players[1].pos = 92;
+  g = takeTurn(g, 10); // p1 overshoots -> 100
+  assert.equal(g.players[0].pos, 100);
   assert.equal(g.players[0].capital, 13000);
   assert.equal(currentPlayer(g).id, 'p2');
-  g = takeTurn(g, 1); // p2 29
+  g = takeTurn(g, 3); // p2 to 95 (preparation)
   assert.equal(currentPlayer(g).id, 'p2'); // p1 skipped
   g = takeTurn(g, 5);
   assert.equal(g.phase, 'over');
@@ -95,11 +112,11 @@ test('time limit completes the current round', () => {
   let g = rollForOrder(rollForOrder(rollForOrder(three(), 'p1', 6), 'p2', 2), 'p3', 1);
   // order p1, p2, p3
   const ev = (x) => { x.pending.card = 'E03'; return resolveEvent(x, 'ok'); }; // land on 6; E03 just pays
-  g = ev(takeTurn(g, 5, () => 0.25));
+  g = ev(move(g, 5));
   g = timeExpired(g);
   assert.equal(g.phase, 'play');
-  g = ev(takeTurn(g, 5, () => 0.25));
-  g = ev(takeTurn(g, 5, () => 0.25));
+  g = ev(move(g, 5));
+  g = ev(move(g, 5));
   assert.equal(g.phase, 'over');
   assert.ok(g.players.every((p) => p.turns === 1));
 });
@@ -128,12 +145,12 @@ test('cards: 40 cards, 15/15/10, every card has a topic and all question pools e
   assert.ok(CARDS.every((c) => ['Charter Party', 'Implied Duties', 'Limitation Clause'].includes(c.topic)));
 });
 
-const at = (g, pos) => { g = JSON.parse(JSON.stringify(g)); g.players[0].pos = pos; return g; };
+const at = (g, k) => { g = JSON.parse(JSON.stringify(g)); g.players[0].pos = STOP[k]; return g; };
 const zero = () => 0;
 
 test('challenge space: draws matching card, Game Master must reveal, then money applies', () => {
   let g = at(started(), 1);
-  g = takeTurn(g, 1, zero); // space 2: Recall, Charter Party
+  g = move(g, 1, zero); // space 2: Recall, Charter Party
   const card = cardById(g.pending.card);
   assert.equal(card.difficulty, 'Recall'); assert.equal(card.topic, 'Charter Party');
   assert.throws(() => judge(g, true));
@@ -144,7 +161,7 @@ test('challenge space: draws matching card, Game Master must reveal, then money 
 
 test('wrong answers cost the difficulty penalty', () => {
   let g = at(started(), 7);
-  g = takeTurn(g, 6, zero); // space 13: Analysis, Implied Duties
+  g = move(g, 6, zero); // space 13: Analysis, Implied Duties
   assert.equal(cardById(g.pending.card).difficulty, 'Analysis');
   g = judge(revealAnswer(g), false);
   assert.equal(g.players[0].capital, 8000);
@@ -152,17 +169,17 @@ test('wrong answers cost the difficulty penalty', () => {
 
 test('Any topic draws across topics; Limitation Clause Recall deck reshuffles its one card', () => {
   let g = at(started(), 4);
-  g = takeTurn(g, 6, zero); // space 10: Recall LC
+  g = move(g, 6, zero); // space 10: Recall LC
   assert.equal(g.pending.card, 'R12');
   g = judge(revealAnswer(g), true);
   g = at(g, 4); g.turn = 0;
-  g = takeTurn(g, 6, zero);
+  g = move(g, 6, zero);
   assert.equal(g.pending.card, 'R12');
 });
 
 test('Port Checkpoint: RM500 fee, Recall question, +RM1,000 if correct, no normal Recall money', () => {
   let g = at(started(), 7);
-  g = takeTurn(g, 2, zero);
+  g = move(g, 2, zero);
   assert.equal(g.players[0].capital, 9500);
   assert.equal(cardById(g.pending.card).difficulty, 'Recall');
   let ok = judge(revealAnswer(g), true);
@@ -174,7 +191,7 @@ test('Port Checkpoint: RM500 fee, Recall question, +RM1,000 if correct, no norma
 test('Ship Inspection (space 5) pays Vessel Maintenance once when correct', () => {
   let g = at(started(), 1);
   g.players[0].maintenance = 1;
-  g = takeTurn(g, 4, zero);
+  g = move(g, 4, zero);
   assert.equal(cardById(g.pending.card).topic, 'Implied Duties');
   g = judge(revealAnswer(g), true);
   assert.equal(g.players[0].capital, 10000 + 500 + 2000);
@@ -184,7 +201,7 @@ test('Ship Inspection (space 5) pays Vessel Maintenance once when correct', () =
 test('distress: recovery question, then pay; bankrupt if still short', () => {
   let g = at(started(), 7);
   g.players[0].capital = 1000;
-  g = takeTurn(g, 6, zero); // Analysis, wrong costs 2,000
+  g = move(g, 6, zero); // Analysis, wrong costs 2,000
   g = judge(revealAnswer(g), false);
   assert.equal(g.pending.context, 'recovery');
   assert.equal(g.players[0].capital, 1000);
@@ -200,7 +217,7 @@ test('distress: recovery question, then pay; bankrupt if still short', () => {
 test('distress after recovery is used means bankruptcy', () => {
   let g = at(started3(), 7);
   g.players[0].capital = 1000; g.players[0].recoveryUsed = true;
-  g = takeTurn(g, 6, zero);
+  g = move(g, 6, zero);
   g = judge(revealAnswer(g), false);
   assert.equal(g.players[0].bankrupt, true);
   assert.equal(currentPlayer(g).id, 'p2');
@@ -208,8 +225,8 @@ test('distress after recovery is used means bankruptcy', () => {
 
 test('tie-breaker: Game Master names the winner after an Analysis card', () => {
   let g = started();
-  g.players[0].pos = 27; g.players[1].pos = 27;
-  g = takeTurn(g, 6); g = takeTurn(g, 6);
+  g.players[0].pos = 95; g.players[1].pos = 95;
+  g = takeTurn(g, 10); g = takeTurn(g, 10);
   assert.deepEqual(g.results.tieBreak, ['p1', 'p2']);
   g = startTieBreak(g, zero);
   assert.equal(cardById(g.tieCard).difficulty, 'Analysis');
@@ -222,17 +239,17 @@ test('tie-breaker: Game Master names the winner after an Analysis card', () => {
 test('twist spaces: normal Analysis challenge with its topic, then the twist activates on landing only', () => {
   const want = { 11: 'Any', 16: 'Limitation Clause', 18: 'Charter Party' };
   for (const [n, topic] of Object.entries(want)) {
-    assert.equal(BOARD[n - 1].type, 'twist'); assert.equal(BOARD[n - 1].difficulty, 'Analysis'); assert.equal(BOARD[n - 1].topic, topic);
+    const b = BOARD[STOP[n] - 1]; assert.equal(b.type, 'twist'); assert.equal(b.difficulty, 'Analysis'); assert.equal(b.topic, topic);
   }
   let g = at(started(), 12);
-  g = takeTurn(g, 4, zero); // land on 16
+  g = move(g, 4, zero); // land on 16
   const c = cardById(g.pending.card);
   assert.equal(c.difficulty, 'Analysis'); assert.equal(c.topic, 'Limitation Clause');
   g = judge(revealAnswer(g), true);
   assert.equal(g.players[0].capital, 12500);
   assert.equal(g.pending.kind, 'twist'); assert.equal(g.pending.twist, 'cargo');
   let h = at(started(), 10);
-  h = takeTurn(h, 3, zero); // pass 11, land on 13 (no twist)
+  h = move(h, 3, zero); // pass 11, land on 13 (no twist)
   h = judge(revealAnswer(h), true);
   assert.equal(h.pending, null);
 });
@@ -242,11 +259,11 @@ test('no card has a case assigned until the group verifies it', () => {
 });
 
 // ---------- events ----------
-const onEvent = (g, card) => { g = at(g, 3); g = takeTurn(g, 3, zero); g.pending.card = card; return g; }; // land on 6
+const onEvent = (g, card) => { g = at(g, 3); g = move(g, 3, zero); g.pending.card = card; return g; }; // land on 6
 
 test('event spaces draw a random card from all 10 and discard it', () => {
   let g = at(started(), 3);
-  g = takeTurn(g, 3, zero);
+  g = move(g, 3, zero);
   assert.equal(g.pending.kind, 'event'); assert.equal(g.pending.card, 'E01');
   assert.deepEqual(g.usedEvents, ['E01']);
   assert.equal(EVENT_CARDS.length, 10);
@@ -257,15 +274,15 @@ test('E01 Storm: pay RM1,000 or move back 2 spaces without activating the new sp
   const pay = resolveEvent(g, 'pay');
   assert.equal(pay.players[0].capital, 9000); assert.equal(currentPlayer(pay).id, 'p2');
   const back = resolveEvent(g, 'back');
-  assert.equal(back.players[0].pos, 4); assert.equal(back.players[0].capital, 10000);
+  assert.equal(back.players[0].pos, STOP[6] - 2); assert.equal(BOARD[STOP[6] - 3].type, 'sea'); assert.equal(back.players[0].capital, 10000);
   assert.equal(back.pending, null); assert.equal(currentPlayer(back).id, 'p2');
 });
 
 test('E02 Port Congestion: miss one turn', () => {
   let g = resolveEvent(onEvent(started3(), 'E02'), 'ok');
   assert.equal(currentPlayer(g).id, 'p2');
-  g = judge(revealAnswer(takeTurn(g, 1, zero)), true); // p2 to space 2
-  g = judge(revealAnswer(takeTurn(g, 1, zero)), true); // p3 to space 2
+  g = judge(revealAnswer(move(g, 1, zero)), true); // p2 to space 2
+  g = judge(revealAnswer(move(g, 1, zero)), true); // p3 to space 2
   assert.equal(currentPlayer(g).id, 'p2'); // p1 skipped
   assert.equal(g.players[0].missTurns, 0);
 });
@@ -305,7 +322,7 @@ test('E10 Delayed Delivery: pay RM1,000, or answer an Application card', () => {
 });
 
 // ---------- twists ----------
-const onTwist = (g, space) => { g = at(g, space - 6); g = takeTurn(g, 6, zero); return judge(revealAnswer(g), true); };
+const onTwist = (g, space) => { g = at(g, space - 6); g = move(g, 6, zero); return judge(revealAnswer(g), true); };
 
 test('Landmark Ruling: every player answers a Recall Implied Duties card, +RM1,000 / -RM500', () => {
   let g = onTwist(started3(), 11);
@@ -356,7 +373,7 @@ test('a twist penalty can lead to distress and recovery, then the twist continue
 test('last surviving company wins when every other company is bankrupt', () => {
   let g = at(started(), 7);
   g.players[0].capital = 1000; g.players[0].recoveryUsed = true;
-  g = judge(revealAnswer(takeTurn(g, 6, zero)), false);
+  g = judge(revealAnswer(move(g, 6, zero)), false);
   assert.equal(g.phase, 'over'); assert.equal(g.results.winner, 'p2');
 });
 
@@ -374,10 +391,21 @@ test('event cards draw only questions that match what the card says', () => {
 
 test('Landmark Ruling draws from the whole Recall Implied Duties deck; finished players answer but do not move', () => {
   let g = onTwist(started3(), 11);
-  g.players[2].finished = true; g.players[2].pos = 30;
+  g.players[2].finished = true; g.players[2].pos = 100;
   const seen = new Set();
   for (let k = 0; k < 3; k++) { seen.add(g.pending.card); g = judgeTwist(revealAnswer(g), true); }
   assert.ok([...seen].every((id) => cardById(id).difficulty === 'Recall' && cardById(id).topic === 'Implied Duties'));
   assert.equal(seen.size, 3);
-  assert.equal(g.players[2].pos, 30); assert.equal(g.players[2].capital, 11000);
+  assert.equal(g.players[2].pos, 100); assert.equal(g.players[2].capital, 11000);
+});
+
+test('open sea spaces do nothing; the wheel spins 1 to 10', () => {
+  let g = started();
+  g = takeTurn(g, 1); // 1 -> 2, open sea
+  assert.equal(BOARD[1].type, 'sea');
+  assert.equal(g.pending, null); assert.equal(currentPlayer(g).id, 'p2');
+  assert.equal(g.players[0].capital, 10000);
+  assert.throws(() => takeTurn(g, 0)); assert.throws(() => takeTurn(g, 11));
+  const vals = new Set(); for (let i = 0; i < 10; i++) vals.add(spinWheel(() => i / 10));
+  assert.deepEqual([...vals].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });

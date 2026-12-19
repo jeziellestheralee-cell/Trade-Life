@@ -34,11 +34,12 @@ function shipIcon(tokId, size = 40) {
 }
 
 // ---------- drawing: board ----------
-const COLS = 6, X0 = 150, DX = 180, Y0 = 130, DY = 138;
+// 100 spaces in a winding 10 x 10 route. Activity spaces are cards; open sea spaces are small buoys.
+const COLS = 10, X0 = 100, DX = 111, Y0 = 92, DY = 112, W = 1200, H = 1230;
 function spaceXY(n) {
   const i = n - 1, r = Math.floor(i / COLS), c = i % COLS;
   const col = r % 2 === 0 ? c : COLS - 1 - c;
-  return { x: X0 + col * DX, y: Y0 + r * DY + 10 * Math.sin(col * 1.3 + r), col, r };
+  return { x: X0 + col * DX, y: Y0 + r * DY + 6 * Math.sin(col * 1.3 + r), col, r };
 }
 
 function routePath() {
@@ -49,10 +50,9 @@ function routePath() {
     const q = spaceXY(n - 1);
     if (p.r !== q.r) {
       const dir = q.col === COLS - 1 ? 1 : -1;
-      d += ` C${q.x + 120 * dir} ${q.y} ${p.x + 120 * dir} ${p.y} ${p.x} ${p.y}`;
+      d += ` C${q.x + 70 * dir} ${q.y} ${p.x + 70 * dir} ${p.y} ${p.x} ${p.y}`;
     } else {
-      const mx = (p.x + q.x) / 2;
-      d += ` Q${mx} ${(p.y + q.y) / 2 + 16} ${p.x} ${p.y}`;
+      d += ` Q${(p.x + q.x) / 2} ${(p.y + q.y) / 2 + 10} ${p.x} ${p.y}`;
     }
   }
   return d;
@@ -69,6 +69,7 @@ const STYLE = {
   twist:     { fill: '#140f2b', stroke: '#f2b632', ink: '#ffd36b' },
   event:     { fill: '#d63b33', stroke: '#ffd2cf', ink: '#ffffff' },
   prep:      { fill: '#d9ecfa', stroke: '#8fc3ea', ink: '#13579a' },
+  sea:       { fill: '#d6ecfb', stroke: '#ffffff', ink: '#13579a' },
 };
 const TAG = { event: 'EVENT', twist: 'TWIST' };
 const ABBR = { Recall: 'R', Application: 'A', Analysis: 'AN' };
@@ -84,14 +85,14 @@ function wrap(text, max) {
 
 function tileText(s, st) {
   const big = s.type === 'start' || s.type === 'finish';
-  const lines = big ? [s.label] : wrap(s.label, 11);
-  const fs = big ? 25 : 16, lh = 18;
-  const y0 = big ? 22 : 18 - ((lines.length - 1) * lh) / 2 + 4;
+  const lines = big ? [s.label] : wrap(s.label, 12);
+  const fs = big ? 22 : 13, lh = 14;
+  const y0 = big ? 18 : 13 - ((lines.length - 1) * lh) / 2 + 3;
   let tag = '';
-  if (TAG[s.type]) tag = `<text x="${s.difficulty ? -20 : 44}" y="-25" text-anchor="${s.difficulty ? 'start' : 'end'}" font-size="${s.difficulty ? 11 : 12.5}" font-weight="800" fill="${st.ink}" opacity=".9">${TAG[s.type]}</text>`;
+  if (TAG[s.type]) tag = `<text x="${s.difficulty ? -14 : 41}" y="-21" text-anchor="${s.difficulty ? 'start' : 'end'}" font-size="9.5" font-weight="800" fill="${st.ink}" opacity=".9">${TAG[s.type]}</text>`;
   if (s.difficulty) {
     const col = DECK[s.difficulty];
-    tag += `<g transform="translate(34 -30)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="${col}"/><text y="6" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${ABBR[s.difficulty]}</text></g>`;
+    tag += `<g transform="translate(30 -26)"><rect x="-14" y="-10" width="28" height="20" rx="10" fill="${col}"/><text y="5" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff">${ABBR[s.difficulty]}</text></g>`;
   }
   return tag + lines.map((l, i) => `<text x="0" y="${y0 + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${st.ink}">${esc(l)}</text>`).join('');
 }
@@ -101,74 +102,97 @@ function boardSVG(game, opts = {}) {
   const tiles = BOARD.map((s) => {
     const { x, y } = spaceXY(s.n);
     const st = STYLE[s.type];
-    const dash = s.type === 'prep' ? ' stroke-dasharray="7 6"' : '';
-    return `<g class="sp" data-n="${s.n}" transform="translate(${x} ${y})" tabindex="${opts.static ? -1 : 0}" role="button" aria-label="Space ${s.n}: ${esc(s.label)}" style="cursor:pointer">
-      <rect x="-56" y="-50" width="112" height="100" rx="20" fill="#06162b" opacity=".35" transform="translate(4 6)"/>
-      <rect x="-56" y="-50" width="112" height="100" rx="20" fill="${st.fill}" stroke="${s.difficulty ? DECK[s.difficulty] : st.stroke}" stroke-width="4"${dash}/>
-      <text x="-44" y="-24" font-size="20" font-weight="800" fill="${st.ink}">${s.n}</text>
+    const a = `class="sp" data-n="${s.n}" transform="translate(${x} ${y})" tabindex="${opts.static ? -1 : 0}" role="button" aria-label="Space ${s.n}: ${esc(s.label)}" style="cursor:pointer"`;
+    if (s.type === 'sea') return `<g ${a}><circle r="17" fill="${st.fill}" stroke="#0b2545" stroke-opacity=".35" stroke-width="2"/><text y="5" text-anchor="middle" font-size="13" font-weight="800" fill="${st.ink}">${s.n}</text></g>`;
+    const dash = s.type === 'prep' ? ' stroke-dasharray="6 5"' : '';
+    return `<g ${a}>
+      <rect x="-48" y="-42" width="96" height="84" rx="16" fill="#06162b" opacity=".35" transform="translate(3 5)"/>
+      <rect x="-48" y="-42" width="96" height="84" rx="16" fill="${st.fill}" stroke="${s.difficulty ? DECK[s.difficulty] : st.stroke}" stroke-width="3.5"${dash}/>
+      <text x="-39" y="-20" font-size="15" font-weight="800" fill="${st.ink}">${s.n}</text>
       ${tileText(s, st)}
     </g>`;
   }).join('');
 
   // tokens: group by space, fan out around the tile
   const bySpace = {};
-  players.filter((p) => !p.bankrupt).forEach((p) => (bySpace[p.pos] = bySpace[p.pos] || []).push(p));
-  const offs = [[-30, -26], [30, -26], [-30, 26], [30, 26], [0, -34], [0, 34]];
+  const shown = (p) => (opts.holdAt && opts.holdAt.player === p.id ? opts.holdAt.pos : p.pos);
+  players.filter((p) => !p.bankrupt).forEach((p) => (bySpace[shown(p)] = bySpace[shown(p)] || []).push(p));
+  const offs = [[-24, -22], [24, -22], [-24, 22], [24, 22], [0, -30], [0, 30]];
   const cur = game && game.phase === 'play' ? E.currentPlayer(game) : null;
   const toks = Object.entries(bySpace).map(([n, ps]) => {
     const { x, y } = spaceXY(+n);
     return ps.map((p, i) => {
-      const [ox, oy] = ps.length === 1 ? [46, 40] : offs[i];
-      const ring = cur && cur.id === p.id ? `<circle r="27" fill="none" stroke="#f2b632" stroke-width="5"/>` : '';
-      return `<g transform="translate(${x + ox} ${y + oy})">${ring}<g transform="translate(-22 -22)">${shipIcon(p.token, 44)}</g></g>`;
+      const [ox, oy] = ps.length === 1 ? [26, 24] : offs[i];
+      const ring = cur && cur.id === p.id ? `<circle r="20" fill="none" stroke="#f2b632" stroke-width="4"/>` : '';
+      return `<g transform="translate(${x + ox} ${y + oy})">${ring}<g transform="translate(-16 -16)">${shipIcon(p.token, 32)}</g></g>`;
     }).join('');
   }).join('');
 
-  const waves = Array.from({ length: 14 }, (_, i) => {
-    const y = 40 + i * 58, x = (i * 137) % 1100;
+  const waves = Array.from({ length: 18 }, (_, i) => {
+    const y = 40 + i * 66, x = (i * 137) % 1100;
     return `<path d="M${x} ${y} q15 -10 30 0 t30 0 t30 0" fill="none" stroke="#7cc4f0" stroke-width="3" opacity=".25"/>`;
   }).join('');
-
-  return `<svg viewBox="0 0 1200 860" role="img" aria-label="Trade Life board: a winding sea route of 30 spaces from START to FINISH">
-  <defs>
-    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f78c8"/><stop offset="1" stop-color="#0e4a86"/></linearGradient>
-    <linearGradient id="sand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dfa4"/><stop offset="1" stop-color="#e2bf6f"/></linearGradient>
-  </defs>
-  <rect width="1200" height="860" fill="url(#sea)"/>
+  const route = routePath();
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Trade Life board: a winding sea route of ${BOARD.length} spaces from START to FINISH">
+  <rect width="${W}" height="${H}" fill="#1a6dbb"/>
   ${waves}
-  <!-- lighthouse near START -->
-  <g transform="translate(46 30)">
-    <ellipse cx="22" cy="78" rx="40" ry="12" fill="url(#sand)"/>
-    <path d="M10 76 L16 18 H28 L34 76Z" fill="#fff"/><path d="M12 58 H32 L31 46 H13Z" fill="#e8453c"/><path d="M14 34 H30 L29 24 H15Z" fill="#e8453c"/>
-    <rect x="13" y="8" width="18" height="11" rx="2" fill="#0b2545"/><circle cx="22" cy="13" r="4" fill="#f2b632"/>
-    <path d="M22 13 L80 -4 L80 30Z" fill="#ffe08a" opacity=".35"/>
-  </g>
   <!-- passing ship -->
-  <g transform="translate(990 22)" opacity=".9">
+  <g transform="translate(1040 4) scale(.8)" opacity=".9">
     <path d="M0 30 H120 L108 46 H10Z" fill="#0b2545"/>
     <rect x="18" y="16" width="16" height="14" fill="#e8453c"/><rect x="36" y="16" width="16" height="14" fill="#f2b632"/><rect x="54" y="16" width="16" height="14" fill="#2fb57a"/><rect x="72" y="16" width="16" height="14" fill="#fff"/>
-    <rect x="92" y="6" width="14" height="24" fill="#fff"/><path d="M-30 48 q20 -6 40 0" stroke="#cfe8fa" stroke-width="3" fill="none"/>
+    <rect x="92" y="6" width="14" height="24" fill="#fff"/>
   </g>
-  <!-- compass -->
-  <g transform="translate(60 790)" opacity=".85">
-    <circle r="34" fill="#0b2545" stroke="#f2b632" stroke-width="3"/>
-    <path d="M0 -28 L7 0 L0 28 L-7 0Z" fill="#f2b632"/><path d="M-28 0 L0 -7 L28 0 L0 7Z" fill="#fff" opacity=".8"/>
-    <text y="-38" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">N</text>
-  </g>
-  <!-- harbour at FINISH -->
-  <g transform="translate(760 806)">
-    <rect x="-40" y="18" width="380" height="70" fill="#5b6b80"/><rect x="-40" y="14" width="380" height="8" fill="#f2b632"/>
-    <rect x="40" y="-12" width="40" height="26" fill="#e8453c"/><rect x="82" y="-12" width="40" height="26" fill="#1f78c8"/><rect x="61" y="-38" width="40" height="26" fill="#2fb57a"/>
-    <rect x="150" y="-12" width="40" height="26" fill="#f2b632"/><rect x="192" y="-12" width="40" height="26" fill="#fff"/>
-    <path d="M270 14 V-60 H330 M270 -60 L250 -60 M300 -60 V-30" stroke="#f2b632" stroke-width="7" fill="none"/>
+  <!-- harbour along the bottom, by FINISH -->
+  <g transform="translate(0 1176)">
+    <rect width="${W}" height="54" fill="#5b6b80"/><rect width="${W}" height="7" fill="#f2b632"/>
+    <rect x="230" y="-22" width="36" height="22" fill="#e8453c"/><rect x="268" y="-22" width="36" height="22" fill="#1f78c8"/><rect x="249" y="-44" width="36" height="22" fill="#2fb57a"/>
+    <path d="M360 0 V-60 H410 M360 -60 L342 -60 M385 -60 V-34" stroke="#f2b632" stroke-width="6" fill="none"/>
+    <g transform="translate(1100 28)"><circle r="20" fill="#0b2545" stroke="#f2b632" stroke-width="3"/><path d="M0 -16 L5 0 L0 16 L-5 0Z" fill="#f2b632"/><path d="M-16 0 L0 -5 L16 0 L0 5Z" fill="#fff" opacity=".8"/></g>
   </g>
   <!-- the shipping route -->
-  <path d="${routePath()}" fill="none" stroke="#0b2545" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
-  <path d="${routePath()}" fill="none" stroke="#f6dfa4" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="${routePath()}" fill="none" stroke="#c99a3a" stroke-width="3" stroke-dasharray="12 12"/>
+  <path d="${route}" fill="none" stroke="#0b2545" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
+  <path d="${route}" fill="none" stroke="#f6dfa4" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="${route}" fill="none" stroke="#c99a3a" stroke-width="2.5" stroke-dasharray="10 10"/>
   ${tiles}
   ${toks}
   </svg>`;
+}
+
+// ---------- drawing: spinning wheel ----------
+const WHEEL_COLS = ['#e8453c', '#f2b632', '#2fb57a', '#2f7fe0', '#8f5bd6', '#ff8a1f', '#13a3a3', '#d64f8f', '#1f9d63', '#0b2545'];
+function wheelSVG() {
+  const n = RULES.spinMax, R = 96, seg = 360 / n;
+  const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [(r * Math.cos(a)).toFixed(2), (r * Math.sin(a)).toFixed(2)]; };
+  let slices = '';
+  for (let i = 0; i < n; i++) {
+    const [x1, y1] = pt(i * seg, R), [x2, y2] = pt((i + 1) * seg, R), [tx, ty] = pt((i + .5) * seg, R * .68);
+    const ink = WHEEL_COLS[i % WHEEL_COLS.length] === '#f2b632' ? '#0b2545' : '#fff';
+    slices += `<path d="M0 0 L${x1} ${y1} A${R} ${R} 0 0 1 ${x2} ${y2}Z" fill="${WHEEL_COLS[i % WHEEL_COLS.length]}" stroke="#fff" stroke-width="2"/>
+      <text x="${tx}" y="${ty}" transform="rotate(${(i + .5) * seg} ${tx} ${ty})" text-anchor="middle" dominant-baseline="central" font-size="24" font-weight="800" fill="${ink}">${i + 1}</text>`;
+  }
+  return `<svg viewBox="-110 -118 220 228" width="210" height="218" aria-hidden="true">
+    <circle r="104" fill="#0b2545" stroke="#f2b632" stroke-width="5"/>
+    <g id="wheelRot">${slices}</g>
+    <circle r="16" fill="#f2b632" stroke="#0b2545" stroke-width="4"/>
+    <path d="M-13 -116 L13 -116 L0 -88Z" fill="#fff" stroke="#0b2545" stroke-width="3" stroke-linejoin="round"/>
+  </svg>`;
+}
+const SPIN_MS = 3200;
+const spinning = () => Date.now() < (app.spinEnd || 0);
+function setWheel(animate) {
+  const g = $('wheelRot'); if (!g) return;
+  g.style.transition = animate ? `transform ${SPIN_MS}ms cubic-bezier(.12,.7,.15,1)` : 'none';
+  g.style.transform = `rotate(${app.wheelRot || 0}deg)`;
+}
+function startSpin(value) {
+  const seg = 360 / RULES.spinMax;
+  const want = (360 - (value - 0.5) * seg) % 360;
+  const cur = app.wheelRot || 0;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  app.wheelRot = Math.ceil(cur / 360) * 360 + (reduce ? 0 : 360 * 5) + want;
+  app.spinEnd = Date.now() + (reduce ? 300 : SPIN_MS);
+  setWheel(!reduce);
+  setTimeout(() => { if (app.screen === 'play') { render(); save(); } }, (reduce ? 300 : SPIN_MS) + 60);
 }
 
 // ---------- screens ----------
@@ -217,22 +241,18 @@ function renderSetup() {
 function renderOrder() {
   const g = app.game, o = g.orderRoll;
   $('orderLead').textContent = o.tieRound
-    ? `Tie for the highest roll. Only ${o.contenders.map((id) => g.players.find((p) => p.id === id).name).join(' and ')} roll again.`
-    : 'Each player rolls the die. The highest roll goes first, then play follows the order players were entered.';
+    ? `Tie for the highest number. Only ${o.contenders.map((id) => g.players.find((p) => p.id === id).name).join(' and ')} spin again.`
+    : 'Each player spins the wheel. The highest number goes first, then play follows the order players were entered.';
   $('ocards').innerHTML = g.players.map((p) => {
     const inRound = o.contenders.includes(p.id), v = o.rolls[p.id];
     return `<div class="ocard ${inRound ? '' : 'out'}">${shipIcon(p.token, 56)}<b>${esc(p.name)}${isClient() && app.me.pid === p.id ? ' <span class="mine">(you)</span>' : ''}</b>
       <div class="face">${v != null ? v : inRound ? '?' : '–'}</div>
-      ${inRound && v == null && mine(p.id) ? `<button class="gold" data-oroll="${p.id}">${isClient() ? 'Roll' : isHost() ? 'Roll for them' : 'Roll'}</button>` : `<span class="msg">${inRound && v == null ? 'Waiting to roll' : inRound ? 'Rolled' : 'Waiting'}</span>`}
+      ${inRound && v == null && mine(p.id) ? `<button class="gold" data-oroll="${p.id}">${isHost() ? 'Spin for them' : 'Spin'}</button>` : `<span class="msg">${inRound && v == null ? 'Waiting to spin' : inRound ? 'Spun' : 'Waiting'}</span>`}
     </div>`;
   }).join('');
 }
 
 // play
-function dieHTML(v) {
-  const on = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[v] || [];
-  return Array.from({ length: 9 }, (_, i) => `<i class="${on.includes(i) ? 'on' : ''}"></i>`).join('');
-}
 
 function timeLeft() {
   if (!app.clock) return null;
@@ -249,18 +269,29 @@ function renderChips() {
 
 function renderPlay() {
   const g = app.game;
-  $('board').innerHTML = boardSVG(g);
-  renderChips();
-  const p = E.currentPlayer(g);
   const last = g.lastRoll;
-  $('turnCard').innerHTML = `
-    <div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>${isClient() ? (mine(p.id) ? 'Your turn' : `${esc(p.name)}\u2019s turn`) : 'Your turn'} · space ${p.pos} of ${RULES.boardSize}</span></div></div>
-    <div class="dicerow"><div class="die" id="die" aria-label="Die showing ${last ? last.value : 'nothing yet'}">${dieHTML(last ? last.value : 0)}</div>
-    <button class="gold" id="rollBtn" ${g.pending || !mine(p.id) ? 'disabled' : ''}>${!mine(p.id) ? `Waiting for ${esc(p.name)}` : isHost() ? `Roll for ${esc(p.name)}` : 'Roll the die'}</button></div>
-    <p class="msg">${last ? esc(lastMoveText(g)) : 'Roll to set sail from START.'}</p>`;
+  // A new spin (here or from the Game Master's screen): turn the wheel, and hold the token
+  // and any card until the wheel stops.
+  if (!$('wheelBox')) {
+    $('turnCard').innerHTML = `<div id="turnHead"></div><div class="wheelbox" id="wheelBox">${wheelSVG()}</div>
+      <button class="gold spinbtn" id="rollBtn">Spin</button><p class="msg" id="turnMsg" aria-live="polite"></p>`;
+    setWheel(false);
+  }
+  if (last && last.id !== app.spun) { app.spun = last.id; startSpin(last.value); }
+  const spin = spinning() && last;
+  $('board').innerHTML = boardSVG(g, spin ? { holdAt: { player: last.player, pos: last.from } } : {});
+  renderChips();
+  const p = spin ? g.players.find((x) => x.id === last.player) : E.currentPlayer(g) || g.players.find((x) => x.id === last.player);
+  const whose = isClient() ? (mine(p.id) ? 'Your turn' : `${esc(p.name)}\u2019s turn`) : 'Your turn';
+  $('turnHead').innerHTML = `<div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>${whose} · space ${spin ? last.from : p.pos} of ${RULES.boardSize}</span></div></div>`;
+  const btn = $('rollBtn');
+  btn.disabled = !!(spin || g.pending || !mine(p.id) || g.phase !== 'play');
+  btn.textContent = 'Spin';
+  btn.setAttribute('aria-label', isHost() || !isClient() ? `Spin for ${p.name}` : 'Spin');
+  $('turnMsg').textContent = spin ? `${p.name} is spinning\u2026` : !mine(p.id) ? `Waiting for ${p.name} to spin.` : last ? lastMoveText(g) : 'Spin the wheel to set sail from START.';
   $('plist').innerHTML = g.order.map((id) => {
     const q = g.players.find((x) => x.id === id);
-    const st = q.bankrupt ? 'Bankrupt' : q.finished ? 'Finished' : `Space ${q.pos}`;
+    const st = q.bankrupt ? 'Bankrupt' : q.finished && !(spin && q.id === last.player) ? 'Finished' : `Space ${spin && q.id === last.player ? last.from : q.pos}`;
     const extra = [q.maintenance ? `Maintenance ×${q.maintenance}` : '', q.insurance ? `Insurance ×${q.insurance}` : '', q.missTurns ? 'Misses next turn' : ''].filter(Boolean).join(' · ');
     return `<li class="${q.id === p.id ? 'now' : ''}">${shipIcon(q.token, 36)}<div><div class="nm">${esc(q.name)}${isClient() && app.me.pid === q.id ? ' <span class="mine">(you)</span>' : ''}</div><div class="st">${st}${extra ? ' · ' + extra : ''}</div></div><div class="cap">${rm(q.capital)}</div></li>`;
   }).join('');
@@ -276,7 +307,7 @@ function renderPlay() {
 
 function lastMoveText(g) {
   const r = g.lastRoll, who = g.players.find((x) => x.id === r.player);
-  return `${who.name} rolled ${r.value}: space ${r.from} to ${r.to} (${BOARD[r.to - 1].label}).`;
+  return `${who.name} spun ${r.value}: space ${r.from} to ${r.to} (${BOARD[r.to - 1].label}).`;
 }
 
 function spaceHelp(s) {
@@ -300,6 +331,7 @@ function spaceHelp(s) {
       return `Landing here only: answer a ${s.difficulty} card on ${topic} (correct +${rm(m.correct)}, wrong \u2212${rm(m.wrong)}), then the ${tc.title} Twist Card activates: ${tc.rules.join(' ')}`;
     }
     case 'prep': return 'Final Delivery Preparation: no question and no money.';
+    case 'sea': return 'Open sea: nothing happens here.';
   }
   return '';
 }
@@ -334,7 +366,7 @@ function stakes(q) {
 
 function renderModal() {
   const g = app.game;
-  const q = g && app.screen === 'play' ? g.pending : null;
+  const q = g && app.screen === 'play' && !spinning() ? g.pending : null;
   $('modal').classList.toggle('hidden', !q);
   if (!q) return;
   const p = g.players.find((x) => x.id === q.player);
@@ -487,16 +519,15 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'toOrder') {
     try {
       app.game = E.newGame(app.setup.players, { timeLimit: app.setup.time });
-      app.clock = null; app.focus = null;
+      app.clock = null; app.focus = null; app.spun = null; app.spinEnd = 0;
       $('setupErr').textContent = '';
       show('order');
     } catch (e) { if (e instanceof E.RuleError) $('setupErr').textContent = e.message; else throw e; }
   }
-  else if (t.dataset.oroll) act((g) => E.rollForOrder(g, t.dataset.oroll, E.rollDie()));
+  else if (t.dataset.oroll) act((g) => E.rollForOrder(g, t.dataset.oroll, E.spinWheel()));
   else if (t.id === 'rollBtn') {
-    act((g) => E.takeTurn(g, E.rollDie()));
-    const d = $('die'); if (d) { d.classList.remove('spin'); void d.offsetWidth; d.classList.add('spin'); }
-    $('rollBtn')?.focus();
+    if (spinning()) return;
+    act((g) => E.takeTurn(g, E.spinWheel()));
   }
   else if (t.dataset.biz) { act((g) => E.chooseBusiness(g, t.dataset.biz), $('mErr')); $('rollBtn')?.focus(); }
   else if (t.id === 'revealBtn') act((g) => E.revealAnswer(g), $('mErr'));
@@ -619,8 +650,8 @@ function hostMessage(c, d) {
   const g = app.game;
   if (!pid || !g) return;
   try {
-    if (d.t === 'roll' && g.phase === 'order') act((x) => E.rollForOrder(x, pid, E.rollDie()));
-    else if (d.t === 'roll' && g.phase === 'play' && !g.pending && E.currentPlayer(g).id === pid) act((x) => E.takeTurn(x, E.rollDie()));
+    if (d.t === 'roll' && g.phase === 'order') act((x) => E.rollForOrder(x, pid, E.spinWheel()));
+    else if (d.t === 'roll' && g.phase === 'play' && !g.pending && E.currentPlayer(g).id === pid) act((x) => E.takeTurn(x, E.spinWheel()));
     else if (d.t === 'biz' && g.pending && g.pending.kind === 'business' && g.pending.player === pid) act((x) => E.chooseBusiness(x, String(d.option)));
     else if (d.t === 'event' && g.pending && g.pending.kind === 'event' && g.pending.player === pid) act((x) => E.resolveEvent(x, String(d.choice)));
     else if (d.t === 'pick' && g.pending && g.pending.kind === 'twist' && g.pending.step === 'pick' && g.pending.player === pid) act((x) => E.pickOpponent(x, String(d.opponent)));
@@ -641,7 +672,7 @@ function startOnlineGame() {
     app.game = E.newGame(room.lobby.map((e) => ({ name: e.name, token: e.token })), { timeLimit: room.time });
   } catch (e) { if (e instanceof E.RuleError) { $('lobbyErr').textContent = e.message; return; } throw e; }
   room.seats = Object.fromEntries(room.lobby.map((e, i) => [e.cid, 'p' + (i + 1)]));
-  app.clock = null; app.focus = null; $('lobbyErr').textContent = '';
+  app.clock = null; app.focus = null; app.spun = null; app.spinEnd = 0; $('lobbyErr').textContent = '';
   show('order');
   broadcastState();
 }

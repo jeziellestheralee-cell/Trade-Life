@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade Life</title>
-<meta name="claude:search" content="Trade Life: The Shipping Journey is a browser board game about running a shipping company. Two to six players set up companies on one screen or join a Game Master's room from their own phones with a code, roll a die and sail tokens along a winding 30-space sea route, answer shipping-law challenge cards judged by a Game Master, choose business opportunities and track their capital in ringgit. It looks like a classic life-path board game drawn as a navy and gold nautical chart.">
+<meta name="claude:search" content="Trade Life: The Shipping Journey is a browser board game about running a shipping company. Two to six players set up companies on one screen or join a Game Master's room from their own phones with a code, spin a numbered wheel and sail tokens along a winding 100-space sea route, answer shipping-law challenge cards judged by a Game Master, choose business opportunities and track their capital in ringgit. It looks like a classic life-path board game drawn as a navy and gold nautical chart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -17,7 +17,7 @@
     <div>
       <h1>Trade Life</h1>
       <div class="sub">The Shipping Journey</div>
-      <p>Run your own shipping company on the voyage from START to FINISH. Roll the die, sail the route, make business decisions and protect your capital from losses and bankruptcy.</p>
+      <p>Run your own shipping company on the voyage from START to FINISH. Spin the wheel, sail the route, make business decisions and protect your capital from losses and bankruptcy.</p>
       <div class="cta">
         <button id="hostBtn" class="gold">Host an online game</button>
         <button id="joinBtn" class="gold">Join a game</button>
@@ -31,7 +31,7 @@
   <div class="wrap facts">
     <div><b>2–6</b><span>players, one company each</span></div>
     <div><b>RM10,000</b><span>starting capital</span></div>
-    <div><b>30</b><span>spaces from START to FINISH</span></div>
+    <div><b>100</b><span>spaces from START to FINISH</span></div>
     <div><b>30–45</b><span>minutes a game</span></div>
   </div>
 </section>
@@ -99,7 +99,7 @@
 <section id="order" class="screen">
   <div class="wrap panelpage">
     <h2>Who sails first?</h2>
-    <p class="lead" id="orderLead">Each player rolls the die. The highest roll goes first, then play follows the order players were entered.</p>
+    <p class="lead" id="orderLead">Each player spins the wheel. The highest number goes first, then play follows the order players were entered.</p>
     <div class="ocards" id="ocards"></div>
   </div>
 </section>
@@ -126,7 +126,7 @@
     <div class="card"><h3>Voyage log</h3><ul class="feed" id="log"></ul></div>
     <div class="card"><h3>Money</h3><ul class="feed ledger" id="ledger"></ul></div>
   </div>
-  <div class="wrap"><p class="netstat" id="playStat" role="status"></p><footer>This version covers setup, dice, movement, turns, challenge cards judged by the Game Master, Port Checkpoints, Business Opportunities, capital, distress and recovery, FINISH and the winner. Event and Twist Cards come next. <button id="quitBtn" class="ghost" style="margin-left:8px">End and start over</button></footer></div>
+  <div class="wrap"><p class="netstat" id="playStat" role="status"></p><footer>Game Master judges every answer. Case authorities are pending the group's verification. <button id="quitBtn" class="ghost" style="margin-left:8px">End and start over</button></footer></div>
 </section>
 
 <section id="over" class="screen">

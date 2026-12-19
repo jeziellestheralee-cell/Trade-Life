@@ -5,45 +5,46 @@ Sources of truth: the group design document "GROUP 4 – GAME OF LIFE" and the "
 Answers to the review questions: answers are checked by a Game Master (option a); players play online, each on their own device (option b); used cards are reshuffled when a deck runs out.
 
 ## 1. Board
-- Name: Trade Life. 30 spaces including START (1) and FINISH (30).
+- Name: Trade Life. 100 spaces including START (1) and FINISH (100) (changed 19 Dec 2026, was 30).
+- The 28 activity spaces keep their confirmed order and sit 2 to 5 spaces apart; every space between them is plain Open Sea (nothing happens). The layout is the same every game (decided 19 Dec). Gaps are set in js/content.js (GAPS).
 - A winding, one-direction path like the original Game of Life, not a Monopoly square. No branches.
 - Colours: navy blue, ocean blue, gold, white. Original maritime artwork (ships, ports, containers, routes). Should look like a board game, not a dashboard.
 
 ## Board table (final, 19 Dec 2026)
-| Space | Name | Type | Difficulty | Topic |
-|---:|---|---|---|---|
-| 1 | START | Start | — | — |
-| 2 | Charter Party | Challenge | Recall | Charter Party |
-| 3 | Business Opportunity | Business Opportunity | — | — |
-| 4 | Shipping Challenge | Challenge | Application | Any |
-| 5 | Ship Inspection | Challenge | Recall | Implied Duties |
-| 6 | Port Congestion | Event | — | — |
-| 7 | Charter Party | Challenge | Application | Charter Party |
-| 8 | Legal Duty | Challenge | Application | Implied Duties |
-| 9 | Port Checkpoint | Port Checkpoint | Recall | Any |
-| 10 | Limitation Clause | Challenge | Recall | Limitation Clause |
-| 11 | Landmark Ruling | Challenge, then Twist Card | Analysis | Any |
-| 12 | Storm | Event | — | — |
-| 13 | Legal Duty | Challenge | Analysis | Implied Duties |
-| 14 | Business Opportunity | Business Opportunity | — | — |
-| 15 | Cargo Inspection | Challenge | Application | Implied Duties |
-| 16 | Cargo Claim | Challenge, then Twist Card | Analysis | Limitation Clause |
-| 17 | Cargo Damage | Event | — | — |
-| 18 | Charter Party Dispute | Challenge, then Twist Card | Analysis | Charter Party |
-| 19 | Shipping Challenge | Challenge | Recall | Any |
-| 20 | Limitation Clause | Challenge | Application | Limitation Clause |
-| 21 | Shipping Risk | Event | — | — |
-| 22 | Legal Duty | Challenge | Recall | Implied Duties |
-| 23 | Port Checkpoint | Port Checkpoint | Recall | Any |
-| 24 | Legal Dispute | Legal Dispute | Analysis | Any |
-| 25 | Payment Dispute | Event | — | — |
-| 26 | Limitation Clause | Challenge | Analysis | Limitation Clause |
-| 27 | Final Shipping Challenge | Challenge | Application | Any |
-| 28 | Final Legal Inspection | Challenge | Analysis | Any |
-| 29 | Final Delivery Preparation | Preparation (no question, no money) | — | — |
-| 30 | FINISH | Finish (+RM3,000 once) | — | — |
+| Board space | Stop | Name | Type | Difficulty | Topic |
+|---:|---:|---|---|---|---|
+| 1 | 1 | START | Start | — | — |
+| 4 | 2 | Charter Party | Challenge | Recall | Charter Party |
+| 9 | 3 | Business Opportunity | Business Opportunity | — | — |
+| 13 | 4 | Shipping Challenge | Challenge | Application | Any |
+| 16 | 5 | Ship Inspection | Challenge | Recall | Implied Duties |
+| 19 | 6 | Port Congestion | Event | — | — |
+| 21 | 7 | Charter Party | Challenge | Application | Charter Party |
+| 23 | 8 | Legal Duty | Challenge | Application | Implied Duties |
+| 25 | 9 | Port Checkpoint | Port Checkpoint | Recall | Any |
+| 28 | 10 | Limitation Clause | Challenge | Recall | Limitation Clause |
+| 33 | 11 | Landmark Ruling | Challenge, then Twist Card | Analysis | Any |
+| 36 | 12 | Storm | Event | — | — |
+| 39 | 13 | Legal Duty | Challenge | Analysis | Implied Duties |
+| 41 | 14 | Business Opportunity | Business Opportunity | — | — |
+| 45 | 15 | Cargo Inspection | Challenge | Application | Implied Duties |
+| 48 | 16 | Cargo Claim | Challenge, then Twist Card | Analysis | Limitation Clause |
+| 52 | 17 | Cargo Damage | Event | — | — |
+| 55 | 18 | Charter Party Dispute | Challenge, then Twist Card | Analysis | Charter Party |
+| 59 | 19 | Shipping Challenge | Challenge | Recall | Any |
+| 63 | 20 | Limitation Clause | Challenge | Application | Limitation Clause |
+| 68 | 21 | Shipping Risk | Event | — | — |
+| 71 | 22 | Legal Duty | Challenge | Recall | Implied Duties |
+| 73 | 23 | Port Checkpoint | Port Checkpoint | Recall | Any |
+| 77 | 24 | Legal Dispute | Legal Dispute | Analysis | Any |
+| 82 | 25 | Payment Dispute | Event | — | — |
+| 87 | 26 | Limitation Clause | Challenge | Analysis | Limitation Clause |
+| 90 | 27 | Final Shipping Challenge | Challenge | Application | Any |
+| 93 | 28 | Final Legal Inspection | Challenge | Analysis | Any |
+| 95 | 29 | Final Delivery Preparation | Preparation (no question, no money) | — | — |
+| 100 | 30 | FINISH | Finish (+RM3,000 once) | — | — |
 
-Twist spaces (11, 16, 18), landing only: answer the normal Analysis question, Game Master judges, apply the normal Analysis money, then activate the Twist Card and resolve it under its own rules (judged separately), then end the turn. Passing does nothing. Each Twist Card activates at most once per turn. Editable in js/content.js.
+Twist spaces (stops 11, 16, 18 = board spaces 33, 48, 55), landing only: answer the normal Analysis question, Game Master judges, apply the normal Analysis money, then activate the Twist Card and resolve it under its own rules (judged separately), then end the turn. Passing does nothing. Each Twist Card activates at most once per turn. Editable in js/content.js.
 
 ## Legal authorities (19 Dec 2026)
 - BP v Chevron: pending verification; not used for charter party types unless citation and relevance are verified.
@@ -54,9 +55,9 @@ Twist spaces (11, 16, 18), landing only: answer the normal Analysis question, Ga
 - 2–6 players; each enters a name and picks a unique token; RM10,000 each.
 - Roll for starting order; if players tie for the highest roll, only they roll again. Turns follow the established order.
 
-## 3. Dice and movement
-- One six-sided die. Complete the action of the space landed on.
-- No exact roll needed for FINISH; rolls past 30 stop at 30. FINISH pays RM3,000 once. Finished players take no normal turns.
+## 3. Spinning wheel and movement
+- A spinning wheel numbered 1 to 10 with a Spin button replaces the die (19 Dec 2026), also for the starting order. Complete the action of the space landed on; Open Sea does nothing.
+- No exact spin needed for FINISH; spins past 100 stop at 100. FINISH pays RM3,000 once. Finished players take no normal turns.
 - Moving back because of an Event Card does not activate the new space.
 
 ## 4. Challenge cards
@@ -73,17 +74,17 @@ Twist spaces (11, 16, 18), landing only: answer the normal Analysis question, Ga
 | Analysis | +RM2,500 | −RM2,000 |
 - The Game Master judges; the site lets the Game Master reveal the answer and authority; never auto-judge by length, keywords or speed; apply money only after the Game Master confirms.
 
-## 6. Business Opportunity (spaces 3 and 14) — must choose one
+## 6. Business Opportunity (board spaces 9 and 41) — must choose one
 - A Vessel Maintenance: pay RM1,000; receive RM2,000 after correctly answering a future Ship Inspection question.
 - B Cargo Insurance: pay RM1,500; cancel one future Cargo Damage penalty.
 - C Save Capital: nothing.
 - Track maintenance investments and unused insurance.
 
-## 7. Port Checkpoints (spaces 9 and 23)
+## 7. Port Checkpoints (board spaces 25 and 73)
 - Pay RM500 fee, answer one Recall question; correct +RM1,000, wrong nothing. No normal Recall reward or penalty on top.
 
 ## 8. Event Cards (card sheet from Faris, 19 Dec 2026)
-- Every event space (6, 12, 17, 21, 25) draws a random card from the red deck of 10 (decided 19 Dec). Used cards are discarded; the deck reshuffles when empty. Setting: EVENT_DRAW in js/content.js.
+- Every event space (board spaces 19, 36, 52, 68, 82) draws a random card from the red deck of 10 (decided 19 Dec). Used cards are discarded; the deck reshuffles when empty. Setting: EVENT_DRAW in js/content.js.
 - An Event Card that names a difficulty (E04 Application, E07 Recall, E08 Analysis) draws only questions of that difficulty (confirmed 19 Dec). E10 draws from the whole Application deck, any topic.
 - Only the event's money applies, not the question card's normal reward or penalty. Moving back does not activate the new space. The turn ends after the event.
 
@@ -101,7 +102,7 @@ Twist spaces (11, 16, 18), landing only: answer the normal Analysis question, Ga
 | E10 | DELAYED DELIVERY! Your shipment arrives later than expected. | Pay RM1,000, or answer an Application Card (any topic) correctly to avoid payment; wrong pays RM1,000. |
 
 ## 9. Twist Cards (card sheet from Faris, 19 Dec 2026)
-- Landmark Ruling at space 11, Cargo Claim at 16, Charter Party Dispute at 18; after the normal Analysis challenge; landing only.
+- Landmark Ruling at board space 33, Cargo Claim at 48, Charter Party Dispute at 55; after the normal Analysis challenge; landing only.
 - T01 LANDMARK RULING!: every player still in the game (bankrupt excluded), starting with the landing player, answers their own card from the full Recall Implied Duties deck. Finished players answer too but do not move. Correct +RM1,000, wrong -RM500. (Confirmed 19 Dec.)
 - T02 CARGO CLAIM!: landing player chooses one opponent; both answer the same question from the Analysis Limitation Clause deck (confirmed 19 Dec); the Game Master gives RM2,000 to the stronger legally supported answer; equally correct (or neither) means nobody is paid.
 - T03 CHARTER PARTY DISPUTE!: landing player selects one opponent; both explain the difference between two types of charter parties (the card's own wording is shown; no written answer key). The Game Master judges with a marking guide: identifies two types, explains their differences, gives a relevant example (confirmed 19 Dec). Each judged separately: correct +RM1,500, incorrect -RM1,000.

@@ -12,9 +12,11 @@ const fmt = (n) => 'RM' + Math.abs(n).toLocaleString('en-MY');
 export class RuleError extends Error {}
 const fail = (msg) => { throw new RuleError(msg); };
 
-export function rollDie(rng = Math.random) {
-  return 1 + Math.floor(rng() * RULES.dieSides);
+// The spinning wheel, numbered 1 to RULES.spinMax.
+export function spinWheel(rng = Math.random) {
+  return 1 + Math.floor(rng() * RULES.spinMax);
 }
+export const rollDie = spinWheel;
 
 // ---------- setup ----------
 
@@ -75,13 +77,13 @@ export function rollForOrder(state, playerId, value) {
   if (!o.contenders.includes(playerId)) fail('This player is not rolling now.');
   if (o.rolls[playerId] != null) fail('This player has already rolled.');
   o.rolls[playerId] = value;
-  note(s, `${name(s, playerId)} rolled ${value} for the starting order.`);
+  note(s, `${name(s, playerId)} spun ${value} for the starting order.`);
 
   if (Object.keys(o.rolls).length < o.contenders.length) return s;
   const top = Math.max(...Object.values(o.rolls));
   const tied = o.contenders.filter((id) => o.rolls[id] === top);
   if (tied.length > 1) {
-    note(s, `Tie on ${top}: ${tied.map((id) => name(s, id)).join(' and ')} roll again.`);
+    note(s, `Tie on ${top}: ${tied.map((id) => name(s, id)).join(' and ')} spin again.`);
     s.orderRoll = { contenders: tied, rolls: {}, tieRound: (o.tieRound || 0) + 1 };
     return s;
   }
@@ -103,13 +105,13 @@ export function takeTurn(state, value, rng = Math.random) {
   const s = clone(state);
   if (s.phase !== 'play') fail('The game is not in play.');
   if (s.pending) fail('Finish the current action first.');
-  if (!Number.isInteger(value) || value < 1 || value > RULES.dieSides) fail('Bad dice value.');
+  if (!Number.isInteger(value) || value < 1 || value > RULES.spinMax) fail('Bad spin value.');
   const p = currentPlayer(s);
   const from = p.pos;
   p.pos = Math.min(RULES.boardSize, p.pos + value); // stop at FINISH, no exact roll needed
   p.turns += 1;
-  s.lastRoll = { player: p.id, value, from, to: p.pos };
-  note(s, `${p.name} rolled ${value} and sailed from space ${from} to ${p.pos}.`);
+  note(s, `${p.name} spun ${value} and sailed from space ${from} to ${p.pos}.`);
+  s.lastRoll = { id: s.seq, player: p.id, value, from, to: p.pos };
   return landOn(s, p, rng);
 }
 
@@ -143,6 +145,9 @@ function landOn(s, p, rng) {
       note(s, `${p.name} drew Event Card ${card}: ${eventById(card).title}`);
       return s;
     }
+    case 'sea':
+      note(s, `${p.name} is on open sea. Nothing happens.`);
+      return endTurn(s);
     case 'prep':
       note(s, `${p.name} is at Final Delivery Preparation. Nothing happens here.`);
       return endTurn(s);
