@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Life</title>
+<meta name="claude:search" content="Trade Life: The Shipping Journey is a browser board game about running a shipping company. Two to six players set up companies, roll a die and sail tokens along a winding 30-space sea route, answer shipping-law challenge cards judged by a Game Master, choose business opportunities and track their capital in ringgit. It looks like a classic life-path board game drawn as a navy and gold nautical chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<section id="home" class="screen on">
+  <div class="wrap hero">
+    <div>
+      <h1>Trade Life</h1>
+      <div class="sub">The Shipping Journey</div>
+      <p>Run your own shipping company on the voyage from START to FINISH. Roll the die, sail the route, make business decisions and protect your capital from losses and bankruptcy.</p>
+      <div class="cta">
+        <button id="newBtn" class="gold">Start a new game</button>
+        <button id="resumeBtn" class="ghost hidden">Continue saved game</button>
+      </div>
+    </div>
+    <div class="art" id="heroArt"></div>
+  </div>
+  <div class="wrap facts">
+    <div><b>2–6</b><span>players, one company each</span></div>
+    <div><b>RM10,000</b><span>starting capital</span></div>
+    <div><b>30</b><span>spaces from START to FINISH</span></div>
+    <div><b>30–45</b><span>minutes a game</span></div>
+  </div>
+</section>
+
+<section id="setup" class="screen">
+  <div class="wrap panelpage">
+    <h2>Set up your companies</h2>
+    <p class="lead">Each player enters a name and picks a different ship. Everyone starts with RM10,000.</p>
+    <div id="prows"></div>
+    <div class="setupbar">
+      <button id="addP" class="ghost">Add a player</button>
+      <label for="timeSel">Time limit
+        <select id="timeSel"></select>
+      </label>
+    </div>
+    <p class="err" id="setupErr" role="alert"></p>
+    <div class="cta">
+      <button id="toOrder" class="gold">Roll for starting order</button>
+      <button id="backHome" class="ghost">Back</button>
+    </div>
+  </div>
+</section>
+
+<section id="order" class="screen">
+  <div class="wrap panelpage">
+    <h2>Who sails first?</h2>
+    <p class="lead" id="orderLead">Each player rolls the die. The highest roll goes first, then play follows the order players were entered.</p>
+    <div class="ocards" id="ocards"></div>
+  </div>
+</section>
+
+<section id="play" class="screen">
+  <div class="wrap topbar">
+    <h1>Trade Life <small>The Shipping Journey</small></h1>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="wrap game">
+    <div class="boardbox">
+      <div class="boardscroll" id="board"></div>
+      <div class="spaceinfo" id="spaceInfo" aria-live="polite">Tap a space to see what it does.</div>
+    </div>
+    <div class="side">
+      <div class="card turn" id="turnCard"></div>
+      <div class="card">
+        <h3>Companies</h3>
+        <ul class="plist" id="plist"></ul>
+      </div>
+    </div>
+  </div>
+  <div class="wrap lower">
+    <div class="card"><h3>Voyage log</h3><ul class="feed" id="log"></ul></div>
+    <div class="card"><h3>Money</h3><ul class="feed ledger" id="ledger"></ul></div>
+  </div>
+  <div class="wrap"><footer>This version covers setup, dice, movement, turns, challenge cards judged by the Game Master, Port Checkpoints, Business Opportunities, capital, distress and recovery, FINISH and the winner. Event and Twist Cards come next. <button id="quitBtn" class="ghost" style="margin-left:8px">End and start over</button></footer></div>
+</section>
+
+<section id="over" class="screen">
+  <div class="wrap panelpage">
+    <h2 id="overTitle">Voyage complete</h2>
+    <p class="lead" id="overReason"></p>
+    <div id="tieNote" class="note hidden"></div>
+    <ol class="podium" id="podium"></ol>
+    <div class="cta">
+      <button id="againBtn" class="gold">Play again with the same companies</button>
+      <button id="homeBtn" class="ghost">Back to home</button>
+    </div>
+  </div>
+</section>
+
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="box" id="mBox">
+  </div>
+</div>
+
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>

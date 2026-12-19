@@ -1,0 +1,471 @@
+// Trade Life screens. All rules live in engine.js; this file only draws and calls it.
+import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT } from './content.js';
+import { REFERENCE_CASES, CARD_STATUS } from './cards.js';
+import * as E from './engine.js';
+
+{
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rm = (n) => 'RM' + Number(n).toLocaleString('en-MY');
+const tokenOf = (id) => TOKENS.find((t) => t.id === id);
+const SAVE = 'tradelife-save-v1';
+
+// ---------- app state (plain JSON) ----------
+let app = { screen: 'home', setup: null, game: null, clock: null, focus: null };
+
+const freshSetup = () => ({ players: [{ name: '', token: 'container' }, { name: '', token: 'tanker' }], time: 45 });
+
+// ---------- drawing: ship token ----------
+function shipIcon(tokId, size = 40) {
+  const t = tokenOf(tokId);
+  const dark = t.id === 'tug' ? '#0b2545' : '#ffffff';
+  return `<svg viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">
+    <circle cx="20" cy="20" r="19" fill="${t.colour}" stroke="#0b2545" stroke-width="2"/>
+    <path d="M7 22h26l-4 7H11z" fill="${dark}"/>
+    <rect x="13" y="15" width="7" height="7" rx="1" fill="${dark}"/>
+    <rect x="21" y="17" width="8" height="5" rx="1" fill="${dark}" opacity=".85"/>
+    <rect x="15" y="11" width="3" height="4" fill="${dark}"/>
+  </svg>`;
+}
+
+// ---------- drawing: board ----------
+const COLS = 6, X0 = 150, DX = 180, Y0 = 130, DY = 138;
+function spaceXY(n) {
+  const i = n - 1, r = Math.floor(i / COLS), c = i % COLS;
+  const col = r % 2 === 0 ? c : COLS - 1 - c;
+  return { x: X0 + col * DX, y: Y0 + r * DY + 10 * Math.sin(col * 1.3 + r), col, r };
+}
+
+function routePath() {
+  let d = '';
+  for (let n = 1; n <= BOARD.length; n++) {
+    const p = spaceXY(n);
+    if (n === 1) { d += `M${p.x} ${p.y}`; continue; }
+    const q = spaceXY(n - 1);
+    if (p.r !== q.r) {
+      const dir = q.col === COLS - 1 ? 1 : -1;
+      d += ` C${q.x + 120 * dir} ${q.y} ${p.x + 120 * dir} ${p.y} ${p.x} ${p.y}`;
+    } else {
+      const mx = (p.x + q.x) / 2;
+      d += ` Q${mx} ${(p.y + q.y) / 2 + 16} ${p.x} ${p.y}`;
+    }
+  }
+  return d;
+}
+
+const DECK = { Recall: '#2f7fe0', Application: '#ff8a1f', Analysis: '#8f5bd6' };
+const STYLE = {
+  start:     { fill: '#f2b632', stroke: '#fff', ink: '#0b2545' },
+  finish:    { fill: '#f2b632', stroke: '#fff', ink: '#0b2545' },
+  challenge: { fill: '#ffffff', stroke: '#9cc8ee', ink: '#0b2545' },
+  legal:     { fill: '#ffffff', stroke: '#8f5bd6', ink: '#0b2545' },
+  business:  { fill: '#fff6dd', stroke: '#f2b632', ink: '#0b2545' },
+  port:      { fill: '#0b2545', stroke: '#ffffff', ink: '#ffffff' },
+  twist:     { fill: '#140f2b', stroke: '#f2b632', ink: '#ffd36b' },
+  event:     { fill: '#d63b33', stroke: '#ffd2cf', ink: '#ffffff' },
+  prep:      { fill: '#d9ecfa', stroke: '#8fc3ea', ink: '#13579a' },
+};
+const TAG = { event: 'EVENT', twist: 'TWIST' };
+const ABBR = { Recall: 'R', Application: 'A', Analysis: 'AN' };
+
+function wrap(text, max) {
+  const out = [];
+  for (const w of text.split(' ')) {
+    const last = out[out.length - 1];
+    if (last && (last + ' ' + w).length <= max) out[out.length - 1] = last + ' ' + w; else out.push(w);
+  }
+  return out;
+}
+
+function tileText(s, st) {
+  const big = s.type === 'start' || s.type === 'finish';
+  const lines = big ? [s.label] : wrap(s.label, 11);
+  const fs = big ? 25 : 16, lh = 18;
+  const y0 = big ? 22 : 18 - ((lines.length - 1) * lh) / 2 + 4;
+  let tag = '';
+  if (TAG[s.type]) tag = `<text x="${s.difficulty ? -4 : 44}" y="-24" text-anchor="${s.difficulty ? 'middle' : 'end'}" font-size="12.5" font-weight="800" fill="${st.ink}" opacity=".9">${TAG[s.type]}</text>`;
+  if (s.difficulty) {
+    const col = DECK[s.difficulty];
+    tag += `<g transform="translate(34 -30)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="${col}"/><text y="6" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${ABBR[s.difficulty]}</text></g>`;
+  }
+  return tag + lines.map((l, i) => `<text x="0" y="${y0 + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${st.ink}">${esc(l)}</text>`).join('');
+}
+
+function boardSVG(game, opts = {}) {
+  const players = game ? game.players : [];
+  const tiles = BOARD.map((s) => {
+    const { x, y } = spaceXY(s.n);
+    const st = STYLE[s.type];
+    const dash = s.type === 'prep' ? ' stroke-dasharray="7 6"' : '';
+    return `<g class="sp" data-n="${s.n}" transform="translate(${x} ${y})" tabindex="${opts.static ? -1 : 0}" role="button" aria-label="Space ${s.n}: ${esc(s.label)}" style="cursor:pointer">
+      <rect x="-56" y="-50" width="112" height="100" rx="20" fill="#06162b" opacity=".35" transform="translate(4 6)"/>
+      <rect x="-56" y="-50" width="112" height="100" rx="20" fill="${st.fill}" stroke="${s.difficulty ? DECK[s.difficulty] : st.stroke}" stroke-width="4"${dash}/>
+      <text x="-44" y="-24" font-size="20" font-weight="800" fill="${st.ink}">${s.n}</text>
+      ${tileText(s, st)}
+    </g>`;
+  }).join('');
+
+  // tokens: group by space, fan out around the tile
+  const bySpace = {};
+  players.filter((p) => !p.bankrupt).forEach((p) => (bySpace[p.pos] = bySpace[p.pos] || []).push(p));
+  const offs = [[-30, -26], [30, -26], [-30, 26], [30, 26], [0, -34], [0, 34]];
+  const cur = game && game.phase === 'play' ? E.currentPlayer(game) : null;
+  const toks = Object.entries(bySpace).map(([n, ps]) => {
+    const { x, y } = spaceXY(+n);
+    return ps.map((p, i) => {
+      const [ox, oy] = ps.length === 1 ? [46, 40] : offs[i];
+      const ring = cur && cur.id === p.id ? `<circle r="27" fill="none" stroke="#f2b632" stroke-width="5"/>` : '';
+      return `<g transform="translate(${x + ox} ${y + oy})">${ring}<g transform="translate(-22 -22)">${shipIcon(p.token, 44)}</g></g>`;
+    }).join('');
+  }).join('');
+
+  const waves = Array.from({ length: 14 }, (_, i) => {
+    const y = 40 + i * 58, x = (i * 137) % 1100;
+    return `<path d="M${x} ${y} q15 -10 30 0 t30 0 t30 0" fill="none" stroke="#7cc4f0" stroke-width="3" opacity=".25"/>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 1200 860" role="img" aria-label="Trade Life board: a winding sea route of 30 spaces from START to FINISH">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f78c8"/><stop offset="1" stop-color="#0e4a86"/></linearGradient>
+    <linearGradient id="sand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dfa4"/><stop offset="1" stop-color="#e2bf6f"/></linearGradient>
+  </defs>
+  <rect width="1200" height="860" fill="url(#sea)"/>
+  ${waves}
+  <!-- lighthouse near START -->
+  <g transform="translate(46 30)">
+    <ellipse cx="22" cy="78" rx="40" ry="12" fill="url(#sand)"/>
+    <path d="M10 76 L16 18 H28 L34 76Z" fill="#fff"/><path d="M12 58 H32 L31 46 H13Z" fill="#e8453c"/><path d="M14 34 H30 L29 24 H15Z" fill="#e8453c"/>
+    <rect x="13" y="8" width="18" height="11" rx="2" fill="#0b2545"/><circle cx="22" cy="13" r="4" fill="#f2b632"/>
+    <path d="M22 13 L80 -4 L80 30Z" fill="#ffe08a" opacity=".35"/>
+  </g>
+  <!-- passing ship -->
+  <g transform="translate(990 22)" opacity=".9">
+    <path d="M0 30 H120 L108 46 H10Z" fill="#0b2545"/>
+    <rect x="18" y="16" width="16" height="14" fill="#e8453c"/><rect x="36" y="16" width="16" height="14" fill="#f2b632"/><rect x="54" y="16" width="16" height="14" fill="#2fb57a"/><rect x="72" y="16" width="16" height="14" fill="#fff"/>
+    <rect x="92" y="6" width="14" height="24" fill="#fff"/><path d="M-30 48 q20 -6 40 0" stroke="#cfe8fa" stroke-width="3" fill="none"/>
+  </g>
+  <!-- compass -->
+  <g transform="translate(60 790)" opacity=".85">
+    <circle r="34" fill="#0b2545" stroke="#f2b632" stroke-width="3"/>
+    <path d="M0 -28 L7 0 L0 28 L-7 0Z" fill="#f2b632"/><path d="M-28 0 L0 -7 L28 0 L0 7Z" fill="#fff" opacity=".8"/>
+    <text y="-38" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">N</text>
+  </g>
+  <!-- harbour at FINISH -->
+  <g transform="translate(760 806)">
+    <rect x="-40" y="18" width="380" height="70" fill="#5b6b80"/><rect x="-40" y="14" width="380" height="8" fill="#f2b632"/>
+    <rect x="40" y="-12" width="40" height="26" fill="#e8453c"/><rect x="82" y="-12" width="40" height="26" fill="#1f78c8"/><rect x="61" y="-38" width="40" height="26" fill="#2fb57a"/>
+    <rect x="150" y="-12" width="40" height="26" fill="#f2b632"/><rect x="192" y="-12" width="40" height="26" fill="#fff"/>
+    <path d="M270 14 V-60 H330 M270 -60 L250 -60 M300 -60 V-30" stroke="#f2b632" stroke-width="7" fill="none"/>
+  </g>
+  <!-- the shipping route -->
+  <path d="${routePath()}" fill="none" stroke="#0b2545" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
+  <path d="${routePath()}" fill="none" stroke="#f6dfa4" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="${routePath()}" fill="none" stroke="#c99a3a" stroke-width="3" stroke-dasharray="12 12"/>
+  ${tiles}
+  ${toks}
+  </svg>`;
+}
+
+// ---------- screens ----------
+function show(name) {
+  app.screen = name;
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === name));
+  render();
+  save();
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  if (app.screen === 'home') renderHome();
+  if (app.screen === 'setup') renderSetup();
+  if (app.screen === 'order') renderOrder();
+  if (app.screen === 'play') renderPlay();
+  if (app.screen === 'over') renderOver();
+}
+
+function renderHome() {
+  $('heroArt').innerHTML = boardSVG(null, { static: true });
+  $('resumeBtn').classList.toggle('hidden', !(app.game && app.game.phase !== 'over'));
+}
+
+// setup
+function renderSetup() {
+  const s = app.setup;
+  const taken = (i) => s.players.filter((_, j) => j !== i).map((p) => p.token);
+  $('prows').innerHTML = s.players.map((p, i) => `
+    <div class="prow">
+      <div class="num">${i + 1}</div>
+      <div class="top"><input id="pname${i}" data-i="${i}" maxlength="24" placeholder="Company or player name" aria-label="Player ${i + 1} name" value="${esc(p.name)}">
+        ${s.players.length > RULES.minPlayers ? `<button class="rm" data-rm="${i}" aria-label="Remove player ${i + 1}">Remove</button>` : ''}</div>
+      <div class="toks" role="group" aria-label="Player ${i + 1} token">
+        ${TOKENS.map((t) => `<button class="tok" data-i="${i}" data-tok="${t.id}" aria-pressed="${p.token === t.id}" ${taken(i).includes(t.id) ? 'disabled' : ''}>${shipIcon(t.id, 32)}${esc(t.name)}</button>`).join('')}
+      </div>
+    </div>`).join('');
+  $('addP').disabled = s.players.length >= RULES.maxPlayers;
+  $('timeSel').innerHTML = RULES.timeLimits.map((m) => `<option value="${m}" ${m === s.time ? 'selected' : ''}>${m} minutes</option>`).join('');
+}
+
+// order
+function renderOrder() {
+  const g = app.game, o = g.orderRoll;
+  $('orderLead').textContent = o.tieRound
+    ? `Tie for the highest roll. Only ${o.contenders.map((id) => g.players.find((p) => p.id === id).name).join(' and ')} roll again.`
+    : 'Each player rolls the die. The highest roll goes first, then play follows the order players were entered.';
+  $('ocards').innerHTML = g.players.map((p) => {
+    const inRound = o.contenders.includes(p.id), v = o.rolls[p.id];
+    return `<div class="ocard ${inRound ? '' : 'out'}">${shipIcon(p.token, 56)}<b>${esc(p.name)}</b>
+      <div class="face">${v != null ? v : inRound ? '?' : '–'}</div>
+      ${inRound && v == null ? `<button class="gold" data-oroll="${p.id}">Roll</button>` : `<span class="msg">${inRound ? 'Rolled' : 'Waiting'}</span>`}
+    </div>`;
+  }).join('');
+}
+
+// play
+function dieHTML(v) {
+  const on = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[v] || [];
+  return Array.from({ length: 9 }, (_, i) => `<i class="${on.includes(i) ? 'on' : ''}"></i>`).join('');
+}
+
+function timeLeft() {
+  if (!app.clock) return null;
+  return Math.max(0, app.clock.limitMs - (Date.now() - app.clock.startedAt));
+}
+
+function renderChips() {
+  const g = app.game;
+  const left = timeLeft();
+  const mm = left == null ? '' : `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
+  $('chips').innerHTML = `<span class="chip">Round ${g.round}</span>` +
+    (g.timeUp ? `<span class="chip warn">Time up: final round</span>` : left != null ? `<span class="chip">${mm} left</span>` : '');
+}
+
+function renderPlay() {
+  const g = app.game;
+  $('board').innerHTML = boardSVG(g);
+  renderChips();
+  const p = E.currentPlayer(g);
+  const last = g.lastRoll;
+  $('turnCard').innerHTML = `
+    <div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>Your turn · space ${p.pos} of ${RULES.boardSize}</span></div></div>
+    <div class="dicerow"><div class="die" id="die" aria-label="Die showing ${last ? last.value : 'nothing yet'}">${dieHTML(last ? last.value : 0)}</div>
+    <button class="gold" id="rollBtn" ${g.pending ? 'disabled' : ''}>Roll the die</button></div>
+    <p class="msg">${last ? esc(lastMoveText(g)) : 'Roll to set sail from START.'}</p>`;
+  $('plist').innerHTML = g.order.map((id) => {
+    const q = g.players.find((x) => x.id === id);
+    const st = q.bankrupt ? 'Bankrupt' : q.finished ? 'Finished' : `Space ${q.pos}`;
+    const extra = [q.maintenance ? `Maintenance ×${q.maintenance}` : '', q.insurance ? `Insurance ×${q.insurance}` : ''].filter(Boolean).join(' · ');
+    return `<li class="${q.id === p.id ? 'now' : ''}">${shipIcon(q.token, 36)}<div><div class="nm">${esc(q.name)}</div><div class="st">${st}${extra ? ' · ' + extra : ''}</div></div><div class="cap">${rm(q.capital)}</div></li>`;
+  }).join('');
+  $('log').innerHTML = g.log.slice().reverse().map((l) => `<li>${esc(l.text)}</li>`).join('');
+  $('ledger').innerHTML = g.ledger.slice().reverse().map((l) => {
+    const who = g.players.find((x) => x.id === l.player);
+    const up = l.amount >= 0;
+    return `<li><span>${esc(who.name)} · ${esc(l.reason)}</span><span class="amt ${up ? 'up' : 'down'}">${up ? '+' : '−'}${rm(Math.abs(l.amount))}</span><span class="bal">${rm(l.balance)}</span></li>`;
+  }).join('');
+  renderModal();
+  if (app.focus) showSpace(app.focus);
+}
+
+function lastMoveText(g) {
+  const r = g.lastRoll, who = g.players.find((x) => x.id === r.player);
+  return `${who.name} rolled ${r.value}: space ${r.from} to ${r.to} (${BOARD[r.to - 1].label}).`;
+}
+
+function spaceHelp(s) {
+  switch (s.type) {
+    case 'start': return 'Every company starts here with RM10,000.';
+    case 'finish': return 'Reaching FINISH pays RM3,000 once. No exact roll is needed. Finished players take no more normal turns.';
+    case 'challenge': case 'legal': {
+      const m = CHALLENGE_MONEY[s.difficulty];
+      const topic = s.topic === 'Any' ? 'any topic' : s.topic;
+      let t = `Draw a ${s.difficulty} card on ${topic}. Correct +${rm(m.correct)}, wrong \u2212${rm(m.wrong)}.`;
+      if (s.shipInspection) t += ` A Vessel Maintenance investment pays ${rm(MAINTENANCE_PAYOUT)} when this is answered correctly.`;
+      return t;
+    }
+    case 'business': return 'Choose one: Vessel Maintenance (pay RM1,000), Cargo Insurance (pay RM1,500) or Save Capital.';
+    case 'port': return `Pay a ${rm(PORT.fee)} port fee, then answer one Recall question: correct earns ${rm(PORT.reward)}, wrong earns nothing.`;
+    case 'event': return 'Event space. Event Cards are added in the next stage.';
+    case 'twist': {
+      const m = CHALLENGE_MONEY[s.difficulty];
+      const topic = s.topic === 'Any' ? 'any topic' : s.topic;
+      return `Landing here only: answer a ${s.difficulty} card on ${topic} (correct +${rm(m.correct)}, wrong \u2212${rm(m.wrong)}), then the ${s.label} Twist Card activates. Twist Cards are added in the next stage.`;
+    }
+    case 'prep': return 'Final Delivery Preparation: no question and no money.';
+  }
+  return '';
+}
+function showSpace(n) {
+  const s = BOARD[n - 1];
+  app.focus = n;
+  $('spaceInfo').innerHTML = `<b>Space ${n}: ${esc(s.label)}.</b> ${esc(spaceHelp(s))}`;
+}
+
+function cardBlock(cardId, revealed) {
+  const c = E.cardById(cardId);
+  const auth = c.authority;
+  const cases = auth.cases.map((k) => `<li>${esc(REFERENCE_CASES[k])}</li>`).join('');
+  const status = auth.status === 'verified' ? 'Case authority verified by the group' : 'Case authority pending verification';
+  return `<div class="qcard" style="--deck:${DECK[c.difficulty]}">
+    <div class="qhead"><span>${esc(c.difficulty)} card ${esc(c.id)}</span><span>${esc(c.topic)}</span></div>
+    <p class="q">${esc(c.question)}</p>
+    ${revealed ? `<div class="ans"><h4>Answer key</h4><p>${esc(c.answer)}</p>
+      <h4>Explanation</h4><p>${esc(c.explanation)}</p>
+      <h4>Legal principle</h4><p>${esc(auth.principle)}</p>${cases ? `<h4>Case authority</h4><ul>${cases}</ul>` : ''}
+      <p class="tagline">${esc(status)}${CARD_STATUS === 'proposed' ? ' · explanation proposed, awaiting the group\u2019s review' : ''}</p></div>` : ''}
+  </div>`;
+}
+
+function stakes(q) {
+  if (q.context === 'port') return [`+${rm(PORT.reward)}`, 'No money'];
+  if (q.context === 'recovery') return [`+${rm(RECOVERY.reward)}, then pay ${rm(q.owed)}`, `No money; ${rm(q.owed)} still owed`];
+  const m = CHALLENGE_MONEY[q.difficulty];
+  return [`+${rm(m.correct)}${q.shipInspection ? ' (plus maintenance payout if invested)' : ''}`, `\u2212${rm(m.wrong)}`];
+}
+
+function renderModal() {
+  const g = app.game;
+  const q = g && app.screen === 'play' ? g.pending : null;
+  $('modal').classList.toggle('hidden', !q);
+  if (!q) return;
+  const p = g.players.find((x) => x.id === q.player);
+  const box = $('mBox');
+  if (q.kind === 'business') {
+    box.innerHTML = `<h3 id="mTitle">Business Opportunity</h3>
+      <p class="who">${esc(p.name)} landed on space ${q.space} with ${rm(p.capital)}. Choose one option.</p>
+      <div class="opts">${BUSINESS_OPTIONS.map((o) => `<button class="opt" data-biz="${o.id}" ${o.cost > p.capital ? 'disabled' : ''}>
+        <b>${esc(o.label)}</b><span>${esc(o.text)}</span>${o.cost > p.capital ? '<em>Not enough capital</em>' : ''}</button>`).join('')}</div>
+      <p class="err" id="mErr" role="alert"></p>`;
+  } else {
+    const sp = q.space ? BOARD[q.space - 1] : null;
+    const title = q.context === 'port' ? 'Port Checkpoint' : q.context === 'recovery' ? 'Business Recovery Opportunity'
+      : sp.type === 'twist' ? `${sp.label}: normal challenge` : sp.label;
+    const sub = q.context === 'recovery' ? `${p.name} is in financial distress and owes ${rm(q.owed)}. Answer this Analysis card to receive ${rm(RECOVERY.reward)}.`
+      : `${p.name}, read the question aloud and answer within 60 seconds.`;
+    const key = q.card + ':' + g.seq;
+    if (!app.cardClock || app.cardClock.key !== key) app.cardClock = { key, start: Date.now() };
+    const [yes, no] = stakes(q);
+    box.innerHTML = `<h3 id="mTitle">${esc(title)}</h3>
+      <p class="who">${esc(sub)} <span class="timer" id="cTimer"></span></p>
+      ${cardBlock(q.card, q.revealed)}
+      <div class="gm">${q.revealed
+        ? `<p class="gml">Game Master: judge the answer.</p><div class="gmb"><button class="good" data-judge="1">Correct <small>${esc(yes)}</small></button><button class="badb" data-judge="0">Wrong <small>${esc(no)}</small></button></div>`
+        : `<button class="gold" id="revealBtn">Game Master: reveal the answer</button>`}</div>
+      <p class="err" id="mErr" role="alert"></p>`;
+    tickCard();
+  }
+  const first = box.querySelector('button:not(:disabled)');
+  if (first && !$('modal').contains(document.activeElement)) first.focus();
+}
+
+function tickCard() {
+  const el = $('cTimer');
+  if (!el || !app.cardClock) return;
+  const left = Math.max(0, 60 - Math.floor((Date.now() - app.cardClock.start) / 1000));
+  el.textContent = left ? `${left}s left` : 'Time is up';
+  el.classList.toggle('out', !left);
+}
+
+// over
+function renderOver() {
+  const g = app.game, r = g.results;
+  $('overReason').textContent = g.endReason;
+  $('overTitle').textContent = r.winner ? `${g.players.find((p) => p.id === r.winner).name} wins the voyage` : 'Voyage complete';
+  const tie = $('tieNote');
+  tie.classList.toggle('hidden', !r.tieBreak);
+  if (r.tieBreak) {
+    const names = r.tieBreak.map((id) => g.players.find((p) => p.id === id));
+    tie.innerHTML = `<p><b>Tie between ${names.map((p) => esc(p.name)).join(' and ')}.</b> Each tied player answers the same Analysis card. The Game Master picks the stronger legally supported answer.</p>
+      ${g.tieCard ? cardBlock(g.tieCard, g.tieRevealed) + (g.tieRevealed
+        ? `<div class="gmb">${names.map((p) => `<button class="good" data-tiewin="${p.id}">${esc(p.name)} wins</button>`).join('')}<button class="ghost" id="tieAgain">Still equal: draw another card</button></div>`
+        : `<button class="gold" id="tieReveal">Game Master: reveal the answer</button>`)
+      : `<button class="gold" id="tieStart">Draw the tie-breaker card</button>`}`;
+  }
+  $('podium').innerHTML = r.rows.map((x, i) => `<li class="${x.id === r.winner ? 'win' : ''}"><span class="rk">${i + 1}</span>${shipIcon(x.token, 44)}
+    <div><b>${esc(x.name)}</b><span class="st">${x.bankrupt ? 'Bankrupt' : x.finished ? 'Reached FINISH' : `Did not finish · space ${x.pos}`}</span></div><span class="cap">${rm(x.capital)}</span></li>`).join('');
+}
+
+// ---------- actions ----------
+function act(fn, errEl) {
+  try { app.game = fn(app.game); if (errEl) errEl.textContent = ''; }
+  catch (e) { if (e instanceof E.RuleError && errEl) { errEl.textContent = e.message; return false; } throw e; }
+  if (app.game.phase === 'play' && app.screen === 'order') { app.clock = { startedAt: Date.now(), limitMs: app.game.timeLimit * 60000 }; show('play'); }
+  else if (app.game.phase === 'over') { if (app.screen === 'over') { render(); save(); } else show('over'); }
+  else { render(); save(); }
+  return true;
+}
+
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button, .sp');
+  if (!t) return;
+  if (t.id === 'newBtn') { app.setup = app.setup || freshSetup(); show('setup'); }
+  else if (t.id === 'resumeBtn') show(app.game.phase === 'order' ? 'order' : 'play');
+  else if (t.id === 'backHome' || t.id === 'homeBtn') show('home');
+  else if (t.id === 'addP') {
+    const used = app.setup.players.map((p) => p.token);
+    app.setup.players.push({ name: '', token: TOKENS.find((k) => !used.includes(k.id)).id });
+    renderSetup(); save();
+    $('pname' + (app.setup.players.length - 1)).focus();
+  }
+  else if (t.dataset.rm) { app.setup.players.splice(+t.dataset.rm, 1); renderSetup(); save(); }
+  else if (t.dataset.tok) { app.setup.players[+t.dataset.i].token = t.dataset.tok; renderSetup(); save(); }
+  else if (t.id === 'toOrder') {
+    try {
+      app.game = E.newGame(app.setup.players, { timeLimit: app.setup.time });
+      app.clock = null; app.focus = null;
+      $('setupErr').textContent = '';
+      show('order');
+    } catch (e) { if (e instanceof E.RuleError) $('setupErr').textContent = e.message; else throw e; }
+  }
+  else if (t.dataset.oroll) act((g) => E.rollForOrder(g, t.dataset.oroll, E.rollDie()));
+  else if (t.id === 'rollBtn') {
+    act((g) => E.takeTurn(g, E.rollDie()));
+    const d = $('die'); if (d) { d.classList.remove('spin'); void d.offsetWidth; d.classList.add('spin'); }
+    $('rollBtn')?.focus();
+  }
+  else if (t.dataset.biz) { act((g) => E.chooseBusiness(g, t.dataset.biz), $('mErr')); $('rollBtn')?.focus(); }
+  else if (t.id === 'revealBtn') act((g) => E.revealAnswer(g), $('mErr'));
+  else if (t.dataset.judge) { act((g) => E.judge(g, t.dataset.judge === '1'), $('mErr')); $('rollBtn')?.focus(); }
+  else if (t.id === 'tieStart' || t.id === 'tieAgain') act((g) => E.startTieBreak(g));
+  else if (t.id === 'tieReveal') act((g) => E.revealTie(g));
+  else if (t.dataset.tiewin) act((g) => E.settleTie(g, t.dataset.tiewin));
+  else if (t.classList.contains('sp') && app.screen === 'play') showSpace(+t.dataset.n);
+  else if (t.id === 'quitBtn') { app.game = null; app.clock = null; show('setup'); }
+  else if (t.id === 'againBtn') { app.game = null; app.clock = null; show('setup'); }
+});
+
+document.addEventListener('keydown', (ev) => {
+  const sp = ev.target.closest && ev.target.closest('.sp');
+  if (sp && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); showSpace(+sp.dataset.n); }
+});
+
+document.addEventListener('input', (ev) => {
+  if (ev.target.id && ev.target.id.startsWith('pname')) { app.setup.players[+ev.target.dataset.i].name = ev.target.value; save(); }
+});
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'timeSel') { app.setup.time = +ev.target.value; save(); }
+});
+
+// game clock
+setInterval(() => {
+  if (app.screen !== 'play' || !app.game || app.game.phase !== 'play') return;
+  renderChips();
+  tickCard();
+  if (!app.game.timeUp && timeLeft() === 0) act((g) => E.timeExpired(g));
+}, 1000);
+
+// ---------- saving ----------
+function save() {
+  try { localStorage.setItem(SAVE, JSON.stringify(app)); } catch (e) { /* storage may be blocked */ }
+}
+function start(data) {
+  let saved = data && data.screen ? data : null;
+  if (!saved) { try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { saved = null; } }
+  if (saved && saved.screen) app = { ...app, ...saved };
+  if (app.screen === 'setup' && !app.setup) app.setup = freshSetup();
+  if ((app.screen === 'play' || app.screen === 'order' || app.screen === 'over') && !app.game) app.screen = 'home';
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === app.screen));
+  render();
+}
+window.claude?.hot?.snapshot(() => app);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
