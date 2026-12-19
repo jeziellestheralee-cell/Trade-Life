@@ -3,6 +3,7 @@ import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY
 import { REFERENCE_CASES, CARD_STATUS } from './cards.js';
 import * as E from './engine.js';
 import * as N from './net.js';
+import { layout, VIEW } from './route.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -34,29 +35,11 @@ function shipIcon(tokId, size = 40) {
 }
 
 // ---------- drawing: board ----------
-// 100 spaces in a winding 10 x 10 route. Activity spaces are cards; open sea spaces are small buoys.
-const COLS = 10, X0 = 100, DX = 111, Y0 = 92, DY = 112, W = 1200, H = 1230;
-function spaceXY(n) {
-  const i = n - 1, r = Math.floor(i / COLS), c = i % COLS;
-  const col = r % 2 === 0 ? c : COLS - 1 - c;
-  return { x: X0 + col * DX, y: Y0 + r * DY + 6 * Math.sin(col * 1.3 + r), col, r };
-}
-
-function routePath() {
-  let d = '';
-  for (let n = 1; n <= BOARD.length; n++) {
-    const p = spaceXY(n);
-    if (n === 1) { d += `M${p.x} ${p.y}`; continue; }
-    const q = spaceXY(n - 1);
-    if (p.r !== q.r) {
-      const dir = q.col === COLS - 1 ? 1 : -1;
-      d += ` C${q.x + 70 * dir} ${q.y} ${p.x + 70 * dir} ${p.y} ${p.x} ${p.y}`;
-    } else {
-      d += ` Q${(p.x + q.x) / 2} ${(p.y + q.y) / 2 + 10} ${p.x} ${p.y}`;
-    }
-  }
-  return d;
-}
+// A winding route (js/route.js) from START at the top to FINISH at the bottom.
+// Every space is a square tile; open sea tiles are plain, activity tiles are coloured.
+const ROUTE = layout(BOARD.length);
+const T = 66; // tile size
+const spaceXY = (n) => ROUTE.spots[n - 1];
 
 const DECK = { Recall: '#2f7fe0', Application: '#ff8a1f', Analysis: '#8f5bd6' };
 const STYLE = {
@@ -64,14 +47,14 @@ const STYLE = {
   finish:    { fill: '#f2b632', stroke: '#fff', ink: '#0b2545' },
   challenge: { fill: '#ffffff', stroke: '#9cc8ee', ink: '#0b2545' },
   legal:     { fill: '#ffffff', stroke: '#8f5bd6', ink: '#0b2545' },
-  business:  { fill: '#fff6dd', stroke: '#f2b632', ink: '#0b2545' },
+  business:  { fill: '#fff1c7', stroke: '#f2b632', ink: '#0b2545' },
   port:      { fill: '#0b2545', stroke: '#ffffff', ink: '#ffffff' },
   twist:     { fill: '#140f2b', stroke: '#f2b632', ink: '#ffd36b' },
   event:     { fill: '#d63b33', stroke: '#ffd2cf', ink: '#ffffff' },
   prep:      { fill: '#d9ecfa', stroke: '#8fc3ea', ink: '#13579a' },
-  sea:       { fill: '#d6ecfb', stroke: '#ffffff', ink: '#13579a' },
+  sea:       { fill: '#f4ead2', stroke: '#d9c597', ink: '#8a6d2f' },
 };
-const TAG = { event: 'EVENT', twist: 'TWIST' };
+const TAG = { event: 'EVENT' }; // twist tiles are already dark navy and gold
 const ABBR = { Recall: 'R', Application: 'A', Analysis: 'AN' };
 
 function wrap(text, max) {
@@ -83,33 +66,76 @@ function wrap(text, max) {
   return out;
 }
 
-function tileText(s, st) {
+function tileText(s, st, h) {
   const big = s.type === 'start' || s.type === 'finish';
-  const lines = big ? [s.label] : wrap(s.label, 12);
-  const fs = big ? 22 : 13, lh = 14;
-  const y0 = big ? 18 : 13 - ((lines.length - 1) * lh) / 2 + 3;
+  const lines = big ? [s.label] : wrap(s.label, 11);
+  const fs = big ? 17 : 10.5, lh = 11.5;
+  const y0 = big ? 12 : 10 - ((lines.length - 1) * lh) / 2 + 3;
   let tag = '';
-  if (TAG[s.type]) tag = `<text x="${s.difficulty ? -14 : 41}" y="-21" text-anchor="${s.difficulty ? 'start' : 'end'}" font-size="9.5" font-weight="800" fill="${st.ink}" opacity=".9">${TAG[s.type]}</text>`;
+  if (TAG[s.type]) tag = `<text x="${s.difficulty ? 0 : h - 5}" y="${s.difficulty ? h - 5 : -h + 14}" text-anchor="${s.difficulty ? 'middle' : 'end'}" font-size="8" font-weight="800" fill="${st.ink}" opacity=".9">${TAG[s.type]}</text>`;
   if (s.difficulty) {
     const col = DECK[s.difficulty];
-    tag += `<g transform="translate(30 -26)"><rect x="-14" y="-10" width="28" height="20" rx="10" fill="${col}"/><text y="5" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff">${ABBR[s.difficulty]}</text></g>`;
+    tag += `<g transform="translate(${h - 14} ${-h + 10})"><rect x="-11" y="-7.5" width="22" height="15" rx="7.5" fill="${col}"/><text y="4" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">${ABBR[s.difficulty]}</text></g>`;
   }
   return tag + lines.map((l, i) => `<text x="0" y="${y0 + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${st.ink}">${esc(l)}</text>`).join('');
 }
+
+// Small pictures beside the activity spaces.
+const ART = {
+  ship: `<path d="M-26 2 H26 L20 13 H-21Z" fill="#0b2545"/><rect x="-19" y="-7" width="9" height="9" fill="#e8453c"/><rect x="-9" y="-7" width="9" height="9" fill="#f2b632"/><rect x="1" y="-7" width="9" height="9" fill="#2fb57a"/><rect x="13" y="-14" width="7" height="16" fill="#fff"/><path d="M-30 16 q8 -4 16 0 t16 0 t16 0 t16 0" stroke="#cfe8fa" stroke-width="2.5" fill="none"/>`,
+  island: `<ellipse cx="0" cy="12" rx="28" ry="9" fill="#f2d48a"/><ellipse cx="0" cy="14" rx="30" ry="6" fill="none" stroke="#cfe8fa" stroke-width="2" opacity=".7"/><path d="M2 10 Q0 -6 6 -18" stroke="#8a5a2b" stroke-width="4" fill="none"/><path d="M6 -18 q-14 -6 -22 4 M6 -18 q12 -8 22 0 M6 -18 q-4 -12 -14 -14 M6 -18 q8 -10 16 -10" stroke="#2fb57a" stroke-width="5" fill="none" stroke-linecap="round"/>`,
+  storm: `<ellipse cx="-8" cy="-8" rx="15" ry="10" fill="#dfe7f1"/><ellipse cx="8" cy="-10" rx="14" ry="11" fill="#eef3f8"/><ellipse cx="0" cy="-3" rx="20" ry="8" fill="#c9d5e4"/><path d="M2 2 L-8 18 H0 L-5 30 L10 10 H2 L8 2Z" fill="#ffd23f" stroke="#c99a3a" stroke-width="1.5" stroke-linejoin="round"/>`,
+  scales: `<rect x="-2" y="-18" width="4" height="34" fill="#f2b632"/><rect x="-14" y="14" width="28" height="5" rx="2" fill="#f2b632"/><rect x="-22" y="-16" width="44" height="3.5" rx="1.5" fill="#f2b632"/><path d="M-20 -13 L-27 2 H-13Z M20 -13 L13 2 H27Z" fill="none" stroke="#ffe7a3" stroke-width="1.5"/><path d="M-28 2 a8 4 0 0 0 16 0Z M12 2 a8 4 0 0 0 16 0Z" fill="#f2b632"/>`,
+  gavel: `<rect x="-20" y="12" width="34" height="7" rx="2" fill="#8a5a2b"/><g transform="rotate(-35)"><rect x="-3" y="-6" width="6" height="30" rx="2" fill="#b07a45"/><rect x="-13" y="-16" width="26" height="12" rx="3" fill="#8a5a2b"/></g>`,
+  crates: `<rect x="-24" y="-2" width="16" height="14" fill="#e8453c"/><rect x="-7" y="-2" width="16" height="14" fill="#1f78c8"/><rect x="10" y="-2" width="16" height="14" fill="#2fb57a"/><rect x="-15" y="-17" width="16" height="14" fill="#f2b632"/><path d="M-26 13 H28" stroke="#0b2545" stroke-width="3"/>`,
+  anchor: `<circle cy="-16" r="5" fill="none" stroke="#e6eef7" stroke-width="3.5"/><path d="M0 -11 V18 M-10 -4 H10 M-18 6 Q-16 18 0 18 Q16 18 18 6" stroke="#e6eef7" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+  buoy: `<path d="M-10 10 L-6 -14 H6 L10 10Z" fill="#e8453c"/><rect x="-8" y="-4" width="16" height="5" fill="#fff"/><rect x="-2" y="-22" width="4" height="8" fill="#0b2545"/><circle cy="-24" r="3" fill="#ffd23f"/><path d="M-20 14 q7 -4 14 0 t14 0 t14 0" stroke="#cfe8fa" stroke-width="2.5" fill="none"/>`,
+  lighthouse: `<ellipse cy="26" rx="26" ry="7" fill="#f2d48a"/><path d="M-9 24 L-5 -18 H5 L9 24Z" fill="#fff"/><path d="M-7 10 H7 L6.4 2 H-6.4Z M-5.6 -6 H5.6 L5.2 -12 H-5.2Z" fill="#e8453c"/><rect x="-7" y="-26" width="14" height="9" rx="2" fill="#0b2545"/><circle cy="-22" r="3" fill="#f2b632"/><path d="M0 -22 L36 -34 L36 -10Z" fill="#ffe08a" opacity=".35"/>`,
+  lifering: `<circle r="15" fill="none" stroke="#fff" stroke-width="8"/><circle r="15" fill="none" stroke="#e8453c" stroke-width="8" stroke-dasharray="11.8 11.8"/>`,
+};
+const CYCLE = ['island', 'ship', 'anchor', 'lifering', 'island', 'buoy'];
+function decorFor(s, i) {
+  return { port: 'ship', event: 'storm', twist: 'scales', legal: 'gavel', business: 'crates', prep: 'buoy', start: 'lighthouse' }[s.type]
+    || (s.type === 'challenge' ? CYCLE[i % CYCLE.length] : null);
+}
+// Islands in the two loops and pictures in the open water (x, y, size, picture).
+const ISLANDS = [{ x: 400, y: 425, r: 95 }, { x: 850, y: 1085, r: 95 }];
+const SCENERY = [
+  { x: 300, y: 815, k: 1.6, art: 'ship' }, { x: 660, y: 820, k: 1.5, art: 'island' },
+  { x: 720, y: 1335, k: 1.7, art: 'ship' }, { x: 1010, y: 1330, k: 1.4, art: 'island' }, { x: 470, y: 1345, k: 1.2, art: 'lifering' },
+];
+// Put each picture beside its tile, clear of the route, the islands and other pictures.
+const DECOR = (() => {
+  const out = [], pts = ROUTE.spots;
+  const clear = (x, y, r) => x > 34 && x < VIEW.w - 34 && y > 34 && y < VIEW.h - 34
+    && pts.every((p) => Math.hypot(p.x - x, p.y - y) > r) && out.every((d) => Math.hypot(d.x - x, d.y - y) > 66)
+    && ISLANDS.every((d) => Math.hypot(d.x - x, d.y - y) > d.r + 30) && SCENERY.every((d) => Math.hypot(d.x - x, d.y - y) > 40 * d.k + 30);
+  BOARD.forEach((s, i) => {
+    const art = decorFor(s, i); if (!art) return;
+    const p = pts[i];
+    for (const k of [78, -78, 92, -92, 108, -108]) {
+      const x = p.x + p.nx * k, y = p.y + p.ny * k;
+      if (clear(x, y, 62)) { out.push({ x, y, art }); return; }
+    }
+  });
+  return out;
+})();
 
 function boardSVG(game, opts = {}) {
   const players = game ? game.players : [];
   const tiles = BOARD.map((s) => {
     const { x, y } = spaceXY(s.n);
     const st = STYLE[s.type];
-    const a = `class="sp" data-n="${s.n}" transform="translate(${x} ${y})" tabindex="${opts.static ? -1 : 0}" role="button" aria-label="Space ${s.n}: ${esc(s.label)}" style="cursor:pointer"`;
-    if (s.type === 'sea') return `<g ${a}><circle r="17" fill="${st.fill}" stroke="#0b2545" stroke-opacity=".35" stroke-width="2"/><text y="5" text-anchor="middle" font-size="13" font-weight="800" fill="${st.ink}">${s.n}</text></g>`;
+    const big = s.type === 'start' || s.type === 'finish';
+    const h = big ? 42 : T / 2;
+    const a = `class="sp" data-n="${s.n}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" tabindex="${opts.static ? -1 : 0}" role="button" aria-label="Space ${s.n}: ${esc(s.label)}" style="cursor:pointer"`;
+    const shadow = `<rect x="${-h}" y="${-h}" width="${2 * h}" height="${2 * h}" rx="11" fill="#06162b" opacity=".3" transform="translate(3 4)"/>`;
+    if (s.type === 'sea') return `<g ${a}>${shadow}<rect x="${-h}" y="${-h}" width="${2 * h}" height="${2 * h}" rx="11" fill="${st.fill}" stroke="${st.stroke}" stroke-width="2.5"/><text y="7" text-anchor="middle" font-size="19" font-weight="800" fill="${st.ink}">${s.n}</text></g>`;
     const dash = s.type === 'prep' ? ' stroke-dasharray="6 5"' : '';
-    return `<g ${a}>
-      <rect x="-48" y="-42" width="96" height="84" rx="16" fill="#06162b" opacity=".35" transform="translate(3 5)"/>
-      <rect x="-48" y="-42" width="96" height="84" rx="16" fill="${st.fill}" stroke="${s.difficulty ? DECK[s.difficulty] : st.stroke}" stroke-width="3.5"${dash}/>
-      <text x="-39" y="-20" font-size="15" font-weight="800" fill="${st.ink}">${s.n}</text>
-      ${tileText(s, st)}
+    return `<g ${a}>${shadow}
+      <rect x="${-h}" y="${-h}" width="${2 * h}" height="${2 * h}" rx="11" fill="${st.fill}" stroke="${s.difficulty ? DECK[s.difficulty] : st.stroke}" stroke-width="3.5"${dash}/>
+      <text x="${-h + 6}" y="${-h + 15}" font-size="${big ? 14 : 12.5}" font-weight="800" fill="${st.ink}">${s.n}</text>
+      ${tileText(s, st, h)}
     </g>`;
   }).join('');
 
@@ -117,42 +143,38 @@ function boardSVG(game, opts = {}) {
   const bySpace = {};
   const shown = (p) => (opts.holdAt && opts.holdAt.player === p.id ? opts.holdAt.pos : p.pos);
   players.filter((p) => !p.bankrupt).forEach((p) => (bySpace[shown(p)] = bySpace[shown(p)] || []).push(p));
-  const offs = [[-24, -22], [24, -22], [-24, 22], [24, 22], [0, -30], [0, 30]];
+  const offs = [[-20, -20], [20, -20], [-20, 20], [20, 20], [0, -26], [0, 26]];
   const cur = game && game.phase === 'play' ? E.currentPlayer(game) : null;
   const toks = Object.entries(bySpace).map(([n, ps]) => {
     const { x, y } = spaceXY(+n);
     return ps.map((p, i) => {
-      const [ox, oy] = ps.length === 1 ? [26, 24] : offs[i];
-      const ring = cur && cur.id === p.id ? `<circle r="20" fill="none" stroke="#f2b632" stroke-width="4"/>` : '';
-      return `<g transform="translate(${x + ox} ${y + oy})">${ring}<g transform="translate(-16 -16)">${shipIcon(p.token, 32)}</g></g>`;
+      const big = BOARD[+n - 1].type === 'start' || BOARD[+n - 1].type === 'finish' ? 1.55 : 1;
+      const [ox, oy] = ps.length === 1 ? [20 * big, 18 * big] : offs[i].map((v) => v * big);
+      const ring = cur && cur.id === p.id ? `<circle r="18" fill="none" stroke="#f2b632" stroke-width="4"/>` : '';
+      return `<g transform="translate(${(x + ox).toFixed(1)} ${(y + oy).toFixed(1)})">${ring}<g transform="translate(-15 -15)">${shipIcon(p.token, 30)}</g></g>`;
     }).join('');
   }).join('');
 
-  const waves = Array.from({ length: 18 }, (_, i) => {
-    const y = 40 + i * 66, x = (i * 137) % 1100;
-    return `<path d="M${x} ${y} q15 -10 30 0 t30 0 t30 0" fill="none" stroke="#7cc4f0" stroke-width="3" opacity=".25"/>`;
+  const waves = Array.from({ length: 26 }, (_, i) => {
+    const y = 30 + i * 62, x = (i * 389) % 1080;
+    return `<path d="M${x} ${y} q12 -8 24 0 t24 0 t24 0" fill="none" stroke="#9fd3f5" stroke-width="3" opacity=".3"/>`;
   }).join('');
-  const route = routePath();
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Trade Life board: a winding sea route of ${BOARD.length} spaces from START to FINISH">
+  const scenery = SCENERY.map((d) => `<g transform="translate(${d.x} ${d.y}) scale(${d.k})">${ART[d.art]}</g>`).join('');
+  const decor = DECOR.map((d) => `<g transform="translate(${d.x.toFixed(1)} ${d.y.toFixed(1)})">${ART[d.art]}</g>`).join('');
+  const { w: W, h: H } = VIEW;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Trade Life board: a winding sea route of ${BOARD.length} spaces from START at the top to FINISH at the bottom">
   <rect width="${W}" height="${H}" fill="#1a6dbb"/>
   ${waves}
-  <!-- passing ship -->
-  <g transform="translate(1040 4) scale(.8)" opacity=".9">
-    <path d="M0 30 H120 L108 46 H10Z" fill="#0b2545"/>
-    <rect x="18" y="16" width="16" height="14" fill="#e8453c"/><rect x="36" y="16" width="16" height="14" fill="#f2b632"/><rect x="54" y="16" width="16" height="14" fill="#2fb57a"/><rect x="72" y="16" width="16" height="14" fill="#fff"/>
-    <rect x="92" y="6" width="14" height="24" fill="#fff"/>
-  </g>
-  <!-- harbour along the bottom, by FINISH -->
-  <g transform="translate(0 1176)">
-    <rect width="${W}" height="54" fill="#5b6b80"/><rect width="${W}" height="7" fill="#f2b632"/>
-    <rect x="230" y="-22" width="36" height="22" fill="#e8453c"/><rect x="268" y="-22" width="36" height="22" fill="#1f78c8"/><rect x="249" y="-44" width="36" height="22" fill="#2fb57a"/>
-    <path d="M360 0 V-60 H410 M360 -60 L342 -60 M385 -60 V-34" stroke="#f2b632" stroke-width="6" fill="none"/>
-    <g transform="translate(1100 28)"><circle r="20" fill="#0b2545" stroke="#f2b632" stroke-width="3"/><path d="M0 -16 L5 0 L0 16 L-5 0Z" fill="#f2b632"/><path d="M-16 0 L0 -5 L16 0 L0 5Z" fill="#fff" opacity=".8"/></g>
-  </g>
+  <!-- islands inside the two loops -->
+  <g transform="translate(400 425)"><ellipse rx="78" ry="58" fill="#f2d48a"/><ellipse rx="62" ry="44" fill="#5cbf6f"/><g transform="translate(-14 -4) scale(1.3)">${ART.island}</g><g transform="translate(30 14) scale(.8)">${ART.anchor}</g></g>
+  <g transform="translate(850 1085)"><ellipse rx="76" ry="56" fill="#f2d48a"/><ellipse rx="60" ry="42" fill="#5cbf6f"/><g transform="translate(-6 -10) scale(1.4)">${ART.lighthouse}</g></g>
+  <!-- harbour by FINISH -->
+  <g transform="translate(${W - 240} ${H - 34})"><rect width="240" height="34" fill="#5b6b80"/><rect width="240" height="5" fill="#f2b632"/></g>
+  ${scenery}
+  ${decor}
   <!-- the shipping route -->
-  <path d="${route}" fill="none" stroke="#0b2545" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
-  <path d="${route}" fill="none" stroke="#f6dfa4" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="${route}" fill="none" stroke="#c99a3a" stroke-width="2.5" stroke-dasharray="10 10"/>
+  <path d="${ROUTE.d}" fill="none" stroke="#0b2545" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" opacity=".45"/>
+  <path d="${ROUTE.d}" fill="none" stroke="#f6dfa4" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
   ${tiles}
   ${toks}
   </svg>`;

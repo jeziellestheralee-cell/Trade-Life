@@ -171,3 +171,4 @@ footer{color:var(--soft);font-size:13px;padding:18px 0 28px;border-top:1px solid
 .wheelbox svg{max-width:100%;height:auto;filter:drop-shadow(0 6px 12px #0007)}
 #wheelRot{transform-origin:0 0}
 .spinbtn{width:100%;font-size:22px;min-height:56px;letter-spacing:.5px}
+@media(min-width:900px){.side{position:sticky;top:12px;align-self:start}}

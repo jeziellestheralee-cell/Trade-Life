@@ -5,6 +5,7 @@ A browser version of Group 4's board game on Carriage of Goods by Sea (the commo
 - `js/engine.js`: game rules (no screen code)
 - `js/content.js`: board spaces, money values, Event Cards and Twist Cards
 - `js/cards.js`: the 40 challenge cards (explanations proposed, case authorities pending verification)
+- `js/route.js`: the shape of the winding route (waypoints)
 - `js/ui.js`, `index.html`, `css/style.css`: the screens
 - `CONFIRMED_RULES.md`: the group's confirmed rules
 
