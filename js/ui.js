@@ -403,7 +403,8 @@ function twistHTML(g, q, p) {
     buttons = `<p class="gml">Game Master: judge ${nm(cur)}\u2019s answer.</p><div class="gmb"><button class="good" data-tj="1">Correct <small>+${rm(t.correct)}</small></button><button class="badb" data-tj="0">Wrong <small>\u2212${rm(t.wrong)}</small></button></div>`;
   }
   const body = q.card ? cardBlock(q.card, q.revealed)
-    : `<div class="qcard" style="--deck:#140f2b"><div class="qhead"><span>${esc(t.title)}</span></div><p class="q">${esc(t.prompt)}</p></div>`;
+    : `<div class="qcard" style="--deck:#140f2b"><div class="qhead"><span>${esc(t.title)}</span></div><p class="q">${esc(t.prompt)}</p>
+      ${t.guide && !isClient() ? `<div class="ans"><h4>Game Master marking guide (no written answer key)</h4><ul>${t.guide.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>`;
   const gm = isClient() ? `<p class="gml">${q.card && !q.revealed ? 'Answer aloud. The Game Master will reveal the answer and judge it.' : 'The Game Master is judging.'}</p>`
     : q.card && !q.revealed ? `<button class="gold" id="revealBtn">Game Master: reveal the answer</button>` : buttons;
   return head + `<p class="who">${who} <span class="timer" id="cTimer"></span></p>${body}<div class="gm">${gm}</div><p class="err" id="mErr" role="alert"></p>`;

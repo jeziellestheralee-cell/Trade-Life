@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, rollForOrder, takeTurn, chooseBusiness, timeExpired, currentPlayer, standings, revealAnswer, judge, cardById, startTieBreak, revealTie, settleTie,
   resolveEvent, pickOpponent, judgeTwist } from '../js/engine.js';
-import { CARDS } from '../js/cards.js';
+import { CARDS, POOLS } from '../js/cards.js';
 import { BOARD, EVENT_CARDS } from '../js/content.js';
 
 const two = () => newGame([{ name: 'Aina', token: 'container' }, { name: 'Ben', token: 'tanker' }]);
@@ -276,7 +276,7 @@ test('E03 and E06 pay out', () => {
 });
 
 test('question events use their pools and only the event money applies', () => {
-  const pools = { E04: ['A05', 'A13', 'AN04'], E05: ['A04', 'A06', 'AN03'], E07: ['R10', 'R11', 'A08'], E08: ['R13', 'A07', 'AN06'], E09: ['R12', 'A10', 'A11', 'AN07'] };
+  const pools = { E04: ['A05', 'A13'], E05: ['A04', 'A06', 'AN03'], E07: ['R10', 'R11'], E08: ['AN06'], E09: ['R12', 'A10', 'A11', 'AN07'] };
   const wrong = { E04: 2000, E05: 2000, E07: 1000, E08: 2500, E09: 2000 };
   for (const [ev, ids] of Object.entries(pools)) {
     const g = resolveEvent(onEvent(started(), ev), 'ok', zero);
@@ -358,4 +358,26 @@ test('last surviving company wins when every other company is bankrupt', () => {
   g.players[0].capital = 1000; g.players[0].recoveryUsed = true;
   g = judge(revealAnswer(takeTurn(g, 6, zero)), false);
   assert.equal(g.phase, 'over'); assert.equal(g.results.winner, 'p2');
+});
+
+test('event cards draw only questions that match what the card says', () => {
+  for (const ev of EVENT_CARDS) for (const ch of ev.choices) {
+    const q = ch.question; if (!q || !q.pool) continue;
+    for (const id of POOLS[q.pool].cards) {
+      const c = cardById(id); assert.ok(c, id);
+      if (q.difficulty) assert.equal(c.difficulty, q.difficulty, `${ev.id} ${id}`);
+      if (ev.id === 'E09') assert.equal(c.topic, 'Limitation Clause');
+    }
+  }
+  for (const [ev, d] of [['E04', 'Application'], ['E07', 'Recall'], ['E08', 'Analysis']]) assert.ok(EVENT_CARDS.find((e) => e.id === ev).effect.includes(d));
+});
+
+test('Landmark Ruling draws from the whole Recall Implied Duties deck; finished players answer but do not move', () => {
+  let g = onTwist(started3(), 11);
+  g.players[2].finished = true; g.players[2].pos = 30;
+  const seen = new Set();
+  for (let k = 0; k < 3; k++) { seen.add(g.pending.card); g = judgeTwist(revealAnswer(g), true); }
+  assert.ok([...seen].every((id) => cardById(id).difficulty === 'Recall' && cardById(id).topic === 'Implied Duties'));
+  assert.equal(seen.size, 3);
+  assert.equal(g.players[2].pos, 30); assert.equal(g.players[2].capital, 11000);
 });

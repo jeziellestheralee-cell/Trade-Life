@@ -202,10 +202,11 @@ export const CARDS = [
 // Proposed by Faris; checked against the question text (see review doc).
 export const POOLS = {
   shipInspection: { cards: ['R08', 'R14'], note: 'Space 5 draws Recall Implied Duties cards; maintenance pays out when it is answered correctly.' },
-  E04: { cards: ['A05', 'A13', 'AN04'] },
+  // E04, E07 and E08 name a difficulty; their pools hold only cards of that difficulty (Faris, 19 Dec 2026).
+  E04: { cards: ['A05', 'A13'] },
   E05: { cards: ['A04', 'A06', 'AN03'] },
-  E07: { cards: ['R10', 'R11', 'A08'] },
-  E08: { cards: ['R13', 'A07', 'AN06'] },
+  E07: { cards: ['R10', 'R11'] },
+  E08: { cards: ['AN06'] }, // the only Analysis card on deviation
   E09: { cards: ['R12', 'A10', 'A11', 'AN07'] },
   landmark: { cards: ['R09'] },
 };
