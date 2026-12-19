@@ -94,7 +94,11 @@ const ART = {
   lifering: `<circle r="15" fill="none" stroke="#fff" stroke-width="8"/><circle r="15" fill="none" stroke="#e8453c" stroke-width="8" stroke-dasharray="11.8 11.8"/>`,
 };
 const CYCLE = ['island', 'ship', 'anchor', 'lifering', 'island', 'buoy'];
+// Spaces left without a picture, so the board isn't cluttered (Faris, 19 Dec 2026):
+// none between spaces 33 and 50; scales at 55 and in open water lower down, anchors at 21, 63 and 87.
+const NO_DECOR = [33, 39, 45, 48, 93];
 function decorFor(s, i) {
+  if (NO_DECOR.includes(s.n)) return null;
   return { port: 'ship', event: 'storm', twist: 'scales', legal: 'gavel', business: 'crates', prep: 'buoy', start: 'lighthouse' }[s.type]
     || (s.type === 'challenge' ? CYCLE[i % CYCLE.length] : null);
 }
@@ -102,7 +106,7 @@ function decorFor(s, i) {
 const ISLANDS = [{ x: 400, y: 425, r: 95 }, { x: 850, y: 1085, r: 95 }];
 const SCENERY = [
   { x: 300, y: 815, k: 1.6, art: 'ship' }, { x: 660, y: 820, k: 1.5, art: 'island' },
-  { x: 720, y: 1335, k: 1.7, art: 'ship' }, { x: 1010, y: 1330, k: 1.4, art: 'island' }, { x: 470, y: 1345, k: 1.2, art: 'lifering' },
+  { x: 720, y: 1335, k: 1.7, art: 'ship' }, { x: 1010, y: 1330, k: 1.4, art: 'island' }, { x: 470, y: 1345, k: 1.2, art: 'lifering' }, { x: 575, y: 1080, k: 1.1, art: 'scales' },
 ];
 // Put each picture beside its tile, clear of the route, the islands and other pictures.
 const DECOR = (() => {
@@ -166,7 +170,7 @@ function boardSVG(game, opts = {}) {
   <rect width="${W}" height="${H}" fill="#1a6dbb"/>
   ${waves}
   <!-- islands inside the two loops -->
-  <g transform="translate(400 425)"><ellipse rx="78" ry="58" fill="#f2d48a"/><ellipse rx="62" ry="44" fill="#5cbf6f"/><g transform="translate(-14 -4) scale(1.3)">${ART.island}</g><g transform="translate(30 14) scale(.8)">${ART.anchor}</g></g>
+  <g transform="translate(400 425)"><ellipse rx="78" ry="58" fill="#f2d48a"/><ellipse rx="62" ry="44" fill="#5cbf6f"/><g transform="translate(-14 -4) scale(1.3)">${ART.island}</g></g>
   <g transform="translate(850 1085)"><ellipse rx="76" ry="56" fill="#f2d48a"/><ellipse rx="60" ry="42" fill="#5cbf6f"/><g transform="translate(-6 -10) scale(1.4)">${ART.lighthouse}</g></g>
   <!-- harbour by FINISH -->
   <g transform="translate(${W - 240} ${H - 34})"><rect width="240" height="34" fill="#5b6b80"/><rect width="240" height="5" fill="#f2b632"/></g>
