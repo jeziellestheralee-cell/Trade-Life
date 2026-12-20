@@ -147,6 +147,15 @@ const DECOR = (() => {
   return out;
 })();
 
+const MOVER_OFF = [4, 22];
+function shipToken(p, x, y, left, current, id) {
+  const col = tokenOf(p.token).colour;
+  const ring = current ? `<ellipse cy="3" rx="27" ry="17" fill="#f2b632" opacity=".45"/>` : '';
+  const tag = `<g class="ptag" transform="translate(${left ? -21 : 21} -18)"><circle r="8.5" fill="${col}" stroke="#0b2545" stroke-width="1.8"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="${p.token === 'tug' || p.token === 'tanker' ? '#0b2545' : '#fff'}">${esc(p.name.trim()[0].toUpperCase())}</text></g>`;
+  const wake = `<path d="M-26 11 q6 -3 12 0 t12 0 t12 0 t12 0" stroke="#ffffff" stroke-width="2.4" fill="none" opacity=".8"/>`;
+  return `<g${id ? ` id="${id}"` : ''} transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${ring}<g class="bob"><g class="hull" transform="scale(${left ? -0.62 : 0.62} 0.62)">${shipArt(p.token)}${wake}</g></g>${tag}</g>`;
+}
+
 function boardSVG(game, opts = {}) {
   const players = game ? game.players : [];
   const tiles = BOARD.map((s) => {
@@ -168,7 +177,9 @@ function boardSVG(game, opts = {}) {
   // tokens: group by space, fan out around the tile
   const bySpace = {};
   const shown = (p) => (game ? shownPos(p) : p.pos);
-  players.filter((p) => !p.bankrupt).forEach((p) => (bySpace[shown(p)] = bySpace[shown(p)] || []).push(p));
+  // the ship that is gliding right now is drawn on its own (id "mover") so it can move smoothly
+  const gliding = game && animating() && anim.kind === 'move' && anim.phase === 'hop' ? anim.r.player : null;
+  players.filter((p) => !p.bankrupt && p.id !== gliding).forEach((p) => (bySpace[shown(p)] = bySpace[shown(p)] || []).push(p));
   const offs = [[-19, -22], [19, -22], [-19, 22], [19, 22], [-19, 0], [19, 0]];
   const cur = game && game.phase === 'play' ? E.currentPlayer(game) : null;
   const toks = Object.entries(bySpace).map(([n, ps]) => {
@@ -176,20 +187,15 @@ function boardSVG(game, opts = {}) {
     return ps.map((p, i) => {
       const big = BOARD[+n - 1].type === 'start' || BOARD[+n - 1].type === 'finish' ? 1.3 : 1;
       const [ox, oy] = ps.length === 1 ? [4 * big, 22 * big] : offs[i].map((v) => v * big);
-      const moving = animating() && anim.kind === 'move' && anim.r.player === p.id && anim.step > 0;
-      const col = tokenOf(p.token).colour;
       // face the way the route goes from this space
       const nxt = spaceXY(Math.min(BOARD.length, +n + 1)), prv = spaceXY(Math.max(1, +n - 1));
       const left = (+n < BOARD.length ? nxt.x - x : x - prv.x) < -1;
-      const ring = cur && cur.id === p.id ? `<ellipse cy="3" rx="27" ry="17" fill="#f2b632" opacity=".45"/>` : '';
-      const tag = `<g transform="translate(${left ? -21 : 21} -18)"><circle r="8.5" fill="${col}" stroke="#0b2545" stroke-width="1.8"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="${p.token === 'tug' || p.token === 'tanker' ? '#0b2545' : '#fff'}">${esc(p.name.trim()[0].toUpperCase())}</text></g>`;
-      // while sailing, glide in from the previous space
-      let sail = '';
-      if (moving) { const from = spaceXY(+n - 1); sail = ` class="sail" style="--dx:${(from.x - x).toFixed(1)}px;--dy:${(from.y - y).toFixed(1)}px"`; }
-      const wake = `<path d="M-26 11 q6 -3 12 0 t12 0 t12 0 t12 0" stroke="#ffffff" stroke-width="2.4" fill="none" opacity=".8"/>`;
-      return `<g transform="translate(${(x + ox).toFixed(1)} ${(y + oy).toFixed(1)})"><g${sail}>${ring}<g class="bob"><g transform="scale(${left ? -0.62 : 0.62} 0.62)">${shipArt(p.token)}${wake}</g></g>${tag}</g></g>`;
+      return shipToken(p, x + ox, y + oy, left, cur && cur.id === p.id);
     }).join('');
-  }).join('');
+  }).join('') + (gliding ? (() => {
+    const p = players.find((q) => q.id === gliding), { x, y } = spaceXY(anim.r.from);
+    return shipToken(p, x + 4, y + 22, false, true, 'mover');
+  })() : '');
 
   const waves = Array.from({ length: 26 }, (_, i) => {
     const y = 30 + i * 62, x = (i * 389) % 1080;
@@ -257,22 +263,12 @@ function tone(freq, dur, { type = 'sine', vol = 0.15, at = 0, to = null } = {}) 
 const SFX = {
   tick: () => tone(1500, 0.03, { type: 'square', vol: 0.04 }),
   pop: () => { tone(523, 0.14, { type: 'triangle', vol: 0.2 }); tone(659, 0.14, { type: 'triangle', vol: 0.2, at: 0.1 }); tone(784, 0.28, { type: 'triangle', vol: 0.2, at: 0.2 }); },
-  hop: () => { splash(); tone(520, 0.12, { type: 'sine', vol: 0.05, to: 340 }); },
   card: () => { tone(880, 0.12, { type: 'triangle', vol: 0.15 }); tone(1320, 0.3, { type: 'triangle', vol: 0.13, at: 0.09 }); },
   event: () => { tone(220, 0.18, { type: 'sawtooth', vol: 0.09 }); tone(330, 0.18, { type: 'sawtooth', vol: 0.09, at: 0.2 }); tone(220, 0.25, { type: 'sawtooth', vol: 0.09, at: 0.4 }); },
   twist: () => { tone(392, 0.2, { type: 'triangle', vol: 0.18 }); tone(311, 0.2, { type: 'triangle', vol: 0.18, at: 0.18 }); tone(262, 0.4, { type: 'triangle', vol: 0.18, at: 0.36 }); },
   lose: () => { tone(330, 0.16, { type: 'triangle', vol: 0.18 }); tone(220, 0.32, { type: 'triangle', vol: 0.18, at: 0.14, to: 160 }); },
   coin: () => { tone(988, 0.08, { type: 'square', vol: 0.06 }); tone(1319, 0.25, { type: 'square', vol: 0.06, at: 0.08 }); },
 };
-// a short wave "swoosh" for a ship sailing one space
-function splash() {
-  const c = audio(); if (!c) return;
-  const len = Math.floor(c.sampleRate * 0.28), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len);
-  const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-  src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.8; g.gain.value = 0.35;
-  src.connect(f).connect(g).connect(c.destination); src.start();
-}
 const play = (name) => { try { SFX[name] && SFX[name](); } catch (e) { /* sound is optional */ } };
 // Browsers only allow sound after the person has clicked or tapped once.
 document.addEventListener('pointerdown', () => audio(), { once: true });
@@ -320,12 +316,12 @@ function animTick() {
   if (a.phase === 'spin') { a.phase = 'pop'; showPop(a); play('pop'); }
   if (t < a.spin + a.pop) return;
   if (a.phase === 'pop') { a.phase = 'zoom'; hidePop(); if (a.hops) zoomTo(a.r.from); }
-  if (a.hops && t >= a.hopStart && t < a.outAt) {
-    a.phase = 'hop';
-    const step = Math.min(a.hops, Math.floor((t - a.hopStart) / a.hop) + 1);
-    if (step !== a.step) { a.step = step; play('hop'); if (app.screen === 'play') renderPlay(); zoomTo(a.r.from + step); }
+  if (a.hops && t >= a.hopStart && a.phase === 'zoom') {
+    a.phase = 'hop'; a.step = 0;
+    if (app.screen === 'play') renderPlay();
+    requestAnimationFrame(glide);
   }
-  if (t >= a.outAt && a.phase !== 'out') { a.phase = 'out'; a.step = a.hops; zoomTo(null); }
+  if (t >= a.outAt && a.phase !== 'out') { a.phase = 'out'; a.step = a.hops; if (app.screen === 'play') renderPlay(); zoomTo(null); }
   if (Date.now() >= a.end) { clearInterval(animTimer); hidePop(); render(); save(); }
 }
 function showPop(a) {
@@ -335,16 +331,40 @@ function showPop(a) {
 }
 // Camera: zoom the board in on a space and keep it in the middle of what the player can see;
 // zoomTo(null) zooms back out.
+// The gliding ship: one smooth, silent movement along the route; the camera follows it.
+function glide() {
+  const a = anim; if (!a || a.phase !== 'hop' || app.screen !== 'play') return;
+  const total = a.outAt - 120 - a.hopStart;
+  const u = Math.min(1, Math.max(0, (Date.now() - a.t0 - a.hopStart) / total));
+  const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; // ease in and out
+  const f = a.r.from + e * a.hops, i = Math.min(Math.floor(f), BOARD.length - 1), fr = f - i;
+  const p0 = spaceXY(i), p1 = spaceXY(Math.min(BOARD.length, i + 1));
+  const x = p0.x + (p1.x - p0.x) * fr, y = p0.y + (p1.y - p0.y) * fr;
+  a.step = Math.round(f - a.r.from);
+  const m = $('mover');
+  if (m) {
+    m.setAttribute('transform', `translate(${(x + MOVER_OFF[0]).toFixed(1)} ${(y + MOVER_OFF[1]).toFixed(1)})`);
+    const left = p1.x - p0.x < -1;
+    m.querySelector('.hull')?.setAttribute('transform', `scale(${left ? -0.62 : 0.62} 0.62)`);
+    m.querySelector('.ptag')?.setAttribute('transform', `translate(${left ? -21 : 21} -18)`);
+  }
+  zoomXY(x, y, 0);
+  if (u < 1) requestAnimationFrame(glide);
+}
 function zoomTo(n) {
+  if (n == null) return zoomXY(null);
+  const { x, y } = spaceXY(n);
+  zoomXY(x, y, ZOOM_IN);
+}
+function zoomXY(x, y, ms) {
   const z = $('board'), wrap = $('boardWrap'); if (!z || !wrap) return;
-  if (n == null || app.screen !== 'play') { z.style.transition = `transform ${ZOOM_OUT}ms ease-in-out`; z.style.transform = ''; wrap.classList.remove('zooming'); return; }
+  if (x == null || app.screen !== 'play') { z.style.transition = `transform ${ZOOM_OUT}ms ease-in-out`; z.style.transform = ''; wrap.classList.remove('zooming'); return; }
   const svg = z.querySelector('svg'); if (!svg) return;
   const k = Math.max(z.offsetWidth, 620) / VIEW.w; // layout width, unaffected by the zoom itself
-  const { x, y } = spaceXY(n);
   const box = wrap.getBoundingClientRect();
   const top = Math.max(0, -box.top), bottom = Math.min(box.height, window.innerHeight - box.top);
   const cx = wrap.scrollLeft + wrap.clientWidth / 2, cy = bottom > top ? (top + bottom) / 2 : box.height / 2;
-  z.style.transition = `transform ${wrap.classList.contains('zooming') ? HOP_MS : ZOOM_IN}ms ease-in-out`;
+  z.style.transition = ms ? `transform ${ms}ms ease-in-out` : 'none';
   z.style.transformOrigin = '0 0';
   // keep the zoomed board covering the whole frame (no empty edges)
   const clamp = (v, lo) => Math.min(0, Math.max(lo, v));

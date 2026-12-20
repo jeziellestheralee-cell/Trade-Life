@@ -182,10 +182,8 @@ footer{color:var(--soft);font-size:13px;padding:18px 0 28px;border-top:1px solid
 .popin p{margin:8px 0 0;font-size:22px}
 .popnum{font-family:"Baloo 2",sans-serif;font-size:84px;font-weight:800;line-height:1;color:#d63b33}
 @keyframes popin{0%{transform:scale(.3);opacity:0}100%{transform:none;opacity:1}}
-.hop{animation:hop .3s ease-out}
-@keyframes hop{0%{transform:translateY(0)}45%{transform:translateY(-26px) scale(1.12)}100%{transform:translateY(0)}}
 .soundbtn{position:fixed;left:12px;bottom:12px;z-index:55;background:var(--navy);color:#fff;border:2px solid var(--gold);border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;min-height:0}
-@media(prefers-reduced-motion:reduce){.hop,.popin{animation:none}}
+@media(prefers-reduced-motion:reduce){.popin{animation:none}}
 .boardzoom{will-change:transform}
 .boardscroll.zooming{overflow:hidden}
 /* How to play */
@@ -215,9 +213,6 @@ button.small{min-height:36px;padding:0 14px;font-size:14px}
 .toast.out{opacity:0;transform:translateY(-10px)}
 @keyframes tin{0%{transform:translateY(-20px) scale(.8);opacity:0}100%{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}}
-/* ship tokens sail from space to space */
-.sail{animation:sail .34s linear}
-@keyframes sail{from{transform:translate(var(--dx),var(--dy))}to{transform:translate(0,0)}}
 .bob{animation:bob 2.4s ease-in-out infinite}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-2.5px) rotate(2deg)}}
-@media(prefers-reduced-motion:reduce){.sail,.bob{animation:none}}
+@media(prefers-reduced-motion:reduce){.bob{animation:none}}
