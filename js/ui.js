@@ -22,15 +22,37 @@ const mine = (pid) => !isClient() || (app.me && app.me.pid === pid);
 const freshSetup = () => ({ players: [{ name: '', token: 'container' }, { name: '', token: 'tanker' }], time: 45 });
 
 // ---------- drawing: ship token ----------
+// Each token is a different type of ship, painted in the player's colour.
+// Drawn facing right, waterline at y = 8, about 60 wide.
+function shipArt(tokId) {
+  const c = tokenOf(tokId).colour, n = '#0b2545', w = '#ffffff';
+  const hull = (x0 = -29, x1 = 30, top = 0) => `<path d="M${x0} ${top} H${x1} L${x1 - 7} 12 H${x0 + 4} Z" fill="${c}" stroke="${n}" stroke-width="1.8" stroke-linejoin="round"/><path d="M${x0 + 2} 7 H${x1 - 4}" stroke="${n}" stroke-width="1.2" opacity=".55"/>`;
+  const bridge = (x, h = 16) => `<rect x="${x}" y="${-h}" width="9" height="${h}" fill="${w}" stroke="${n}" stroke-width="1.4"/><rect x="${x + 1.5}" y="${-h + 3}" width="6" height="2.6" fill="${n}"/>`;
+  switch (tokId) {
+    case 'container': return hull() + bridge(-25, 17)
+      + [[-14, '#0b2545'], [-5, '#ffffff'], [4, '#8aa4c0'], [13, '#0b2545']].map(([x, f]) => `<rect x="${x}" y="-7" width="8.5" height="7" fill="${f}" stroke="${n}" stroke-width="1"/>`).join('')
+      + [[-10, '#8aa4c0'], [-1, '#0b2545'], [8, '#ffffff']].map(([x, f]) => `<rect x="${x}" y="-14" width="8.5" height="7" fill="${f}" stroke="${n}" stroke-width="1"/>`).join('')
+      + `<rect x="-22" y="-21" width="3.5" height="5" fill="${c}" stroke="${n}" stroke-width="1"/>`;
+    case 'tanker': return hull(-30, 31, 2) + bridge(-26, 15)
+      + `<path d="M-15 0 H25" stroke="${n}" stroke-width="2"/><path d="M-12 0 a5 4 0 0 1 10 0 M2 0 a5 4 0 0 1 10 0 M15 0 a4 3 0 0 1 8 0" fill="${w}" stroke="${n}" stroke-width="1.3"/>`
+      + `<rect x="-23.5" y="-19" width="3.5" height="5" fill="${c}" stroke="${n}" stroke-width="1"/>`;
+    case 'bulk': return hull() + bridge(-25, 16)
+      + [-13, -2, 9].map((x) => `<rect x="${x}" y="-4" width="9" height="4" fill="${n}"/><path d="M${x + 10} 0 V-14 L${x + 4} -6" stroke="${n}" stroke-width="1.6" fill="none"/>`).join('');
+    case 'reefer': return hull() + `<rect x="-17" y="-12" width="34" height="12" rx="1.5" fill="${w}" stroke="${n}" stroke-width="1.4"/><rect x="-17" y="-5" width="34" height="3" fill="${c}"/>`
+      + `<path d="M-6 -8 l3 3 m0 -3 l-3 3 M4 -8 l3 3 m0 -3 l-3 3" stroke="#2f7fe0" stroke-width="1.2"/>` + bridge(-27, 18);
+    case 'ferry': return hull(-29, 30, 0) + `<rect x="-22" y="-8" width="44" height="8" fill="${w}" stroke="${n}" stroke-width="1.3"/><rect x="-18" y="-15" width="34" height="7" fill="${w}" stroke="${n}" stroke-width="1.3"/><rect x="-12" y="-21" width="20" height="6" fill="${w}" stroke="${n}" stroke-width="1.3"/>`
+      + `<path d="M-19 -4.5 H19 M-15 -11.5 H13" stroke="${n}" stroke-width="2" stroke-dasharray="2.5 2"/><rect x="-22" y="-2" width="44" height="2.2" fill="${c}"/><rect x="0" y="-27" width="4" height="6" fill="${c}" stroke="${n}" stroke-width="1"/>`;
+    case 'tug': return `<path d="M-20 0 H22 L17 12 H-17 Z" fill="${c}" stroke="${n}" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 1 q4 5 -2 10" stroke="${n}" stroke-width="3" fill="none"/>`
+      + `<rect x="-6" y="-13" width="14" height="13" fill="${w}" stroke="${n}" stroke-width="1.4"/><rect x="-4" y="-10" width="10" height="3" fill="${n}"/><rect x="-14" y="-17" width="5" height="17" fill="${c}" stroke="${n}" stroke-width="1.3"/><rect x="-14" y="-13" width="5" height="2.5" fill="${n}"/>`;
+  }
+  return hull();
+}
 function shipIcon(tokId, size = 40) {
   const t = tokenOf(tokId);
-  const dark = t.id === 'tug' ? '#0b2545' : '#ffffff';
-  return `<svg viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">
-    <circle cx="20" cy="20" r="19" fill="${t.colour}" stroke="#0b2545" stroke-width="2"/>
-    <path d="M7 22h26l-4 7H11z" fill="${dark}"/>
-    <rect x="13" y="15" width="7" height="7" rx="1" fill="${dark}"/>
-    <rect x="21" y="17" width="8" height="5" rx="1" fill="${dark}" opacity=".85"/>
-    <rect x="15" y="11" width="3" height="4" fill="${dark}"/>
+  return `<svg viewBox="-34 -34 68 68" width="${size}" height="${size}" aria-hidden="true">
+    <circle r="31" fill="#eaf4fd" stroke="${t.colour}" stroke-width="5"/>
+    <path d="M-26 14 q6 -3 12 0 t12 0 t12 0 t12 0" stroke="#7cc4f0" stroke-width="2.5" fill="none"/>
+    <g transform="translate(0 2) scale(.82)">${shipArt(tokId)}</g>
   </svg>`;
 }
 
@@ -147,18 +169,25 @@ function boardSVG(game, opts = {}) {
   const bySpace = {};
   const shown = (p) => (game ? shownPos(p) : p.pos);
   players.filter((p) => !p.bankrupt).forEach((p) => (bySpace[shown(p)] = bySpace[shown(p)] || []).push(p));
-  const offs = [[-20, -20], [20, -20], [-20, 20], [20, 20], [0, -26], [0, 26]];
+  const offs = [[-19, -22], [19, -22], [-19, 22], [19, 22], [-19, 0], [19, 0]];
   const cur = game && game.phase === 'play' ? E.currentPlayer(game) : null;
   const toks = Object.entries(bySpace).map(([n, ps]) => {
     const { x, y } = spaceXY(+n);
     return ps.map((p, i) => {
-      const big = BOARD[+n - 1].type === 'start' || BOARD[+n - 1].type === 'finish' ? 1.55 : 1;
-      const [ox, oy] = ps.length === 1 ? [20 * big, 18 * big] : offs[i].map((v) => v * big);
-      const ring = cur && cur.id === p.id ? `<circle r="18" fill="none" stroke="#f2b632" stroke-width="4"/>` : '';
+      const big = BOARD[+n - 1].type === 'start' || BOARD[+n - 1].type === 'finish' ? 1.3 : 1;
+      const [ox, oy] = ps.length === 1 ? [4 * big, 22 * big] : offs[i].map((v) => v * big);
       const moving = animating() && anim.kind === 'move' && anim.r.player === p.id && anim.step > 0;
       const col = tokenOf(p.token).colour;
-      const tag = `<g transform="translate(13 -15)"><circle r="8.5" fill="${col}" stroke="#fff" stroke-width="2"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="${p.token === 'tug' || p.token === 'tanker' ? '#0b2545' : '#fff'}">${esc(p.name.trim()[0].toUpperCase())}</text></g>`;
-      return `<g transform="translate(${(x + ox).toFixed(1)} ${(y + oy).toFixed(1)})"><g class="${moving ? 'hop' : ''}" data-step="${moving ? anim.step : ''}">${ring}<g transform="translate(-15 -15)">${shipIcon(p.token, 30)}</g>${tag}</g></g>`;
+      // face the way the route goes from this space
+      const nxt = spaceXY(Math.min(BOARD.length, +n + 1)), prv = spaceXY(Math.max(1, +n - 1));
+      const left = (+n < BOARD.length ? nxt.x - x : x - prv.x) < -1;
+      const ring = cur && cur.id === p.id ? `<ellipse cy="3" rx="27" ry="17" fill="#f2b632" opacity=".45"/>` : '';
+      const tag = `<g transform="translate(${left ? -21 : 21} -18)"><circle r="8.5" fill="${col}" stroke="#0b2545" stroke-width="1.8"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="${p.token === 'tug' || p.token === 'tanker' ? '#0b2545' : '#fff'}">${esc(p.name.trim()[0].toUpperCase())}</text></g>`;
+      // while sailing, glide in from the previous space
+      let sail = '';
+      if (moving) { const from = spaceXY(+n - 1); sail = ` class="sail" style="--dx:${(from.x - x).toFixed(1)}px;--dy:${(from.y - y).toFixed(1)}px"`; }
+      const wake = `<path d="M-26 11 q6 -3 12 0 t12 0 t12 0 t12 0" stroke="#ffffff" stroke-width="2.4" fill="none" opacity=".8"/>`;
+      return `<g transform="translate(${(x + ox).toFixed(1)} ${(y + oy).toFixed(1)})"><g${sail}>${ring}<g class="bob"><g transform="scale(${left ? -0.62 : 0.62} 0.62)">${shipArt(p.token)}${wake}</g></g>${tag}</g></g>`;
     }).join('');
   }).join('');
 
@@ -228,13 +257,22 @@ function tone(freq, dur, { type = 'sine', vol = 0.15, at = 0, to = null } = {}) 
 const SFX = {
   tick: () => tone(1500, 0.03, { type: 'square', vol: 0.04 }),
   pop: () => { tone(523, 0.14, { type: 'triangle', vol: 0.2 }); tone(659, 0.14, { type: 'triangle', vol: 0.2, at: 0.1 }); tone(784, 0.28, { type: 'triangle', vol: 0.2, at: 0.2 }); },
-  hop: () => tone(260, 0.16, { vol: 0.22, to: 640 }),
+  hop: () => { splash(); tone(520, 0.12, { type: 'sine', vol: 0.05, to: 340 }); },
   card: () => { tone(880, 0.12, { type: 'triangle', vol: 0.15 }); tone(1320, 0.3, { type: 'triangle', vol: 0.13, at: 0.09 }); },
   event: () => { tone(220, 0.18, { type: 'sawtooth', vol: 0.09 }); tone(330, 0.18, { type: 'sawtooth', vol: 0.09, at: 0.2 }); tone(220, 0.25, { type: 'sawtooth', vol: 0.09, at: 0.4 }); },
   twist: () => { tone(392, 0.2, { type: 'triangle', vol: 0.18 }); tone(311, 0.2, { type: 'triangle', vol: 0.18, at: 0.18 }); tone(262, 0.4, { type: 'triangle', vol: 0.18, at: 0.36 }); },
   lose: () => { tone(330, 0.16, { type: 'triangle', vol: 0.18 }); tone(220, 0.32, { type: 'triangle', vol: 0.18, at: 0.14, to: 160 }); },
   coin: () => { tone(988, 0.08, { type: 'square', vol: 0.06 }); tone(1319, 0.25, { type: 'square', vol: 0.06, at: 0.08 }); },
 };
+// a short wave "swoosh" for a ship sailing one space
+function splash() {
+  const c = audio(); if (!c) return;
+  const len = Math.floor(c.sampleRate * 0.28), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len);
+  const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.8; g.gain.value = 0.35;
+  src.connect(f).connect(g).connect(c.destination); src.start();
+}
 const play = (name) => { try { SFX[name] && SFX[name](); } catch (e) { /* sound is optional */ } };
 // Browsers only allow sound after the person has clicked or tapped once.
 document.addEventListener('pointerdown', () => audio(), { once: true });
