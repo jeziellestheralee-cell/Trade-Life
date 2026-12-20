@@ -188,3 +188,30 @@ footer{color:var(--soft);font-size:13px;padding:18px 0 28px;border-top:1px solid
 @media(prefers-reduced-motion:reduce){.hop,.popin{animation:none}}
 .boardzoom{will-change:transform}
 .boardscroll.zooming{overflow:hidden}
+/* How to play */
+.topright{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button.small{min-height:36px;padding:0 14px;font-size:14px}
+.rules{position:fixed;inset:0;z-index:70;background:rgba(6,22,43,.78);display:grid;place-items:start center;overflow:auto;padding:24px 12px}
+.rules.hidden{display:none}
+.rbox{position:relative;background:var(--white);color:var(--navy);border-radius:24px;border:5px solid var(--gold);max-width:980px;width:100%;padding:26px 28px 24px;box-shadow:0 20px 50px #000a}
+.rbox h2{font-family:"Baloo 2",sans-serif;font-size:34px;margin:0 0 4px;color:var(--navy)}
+.rlead{font-size:18px;margin:0 0 16px;color:#3b5378}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.rgrid section{background:#eef5fc;border-radius:16px;padding:12px 16px}
+.rgrid section.wide{grid-column:1/-1}
+.rgrid h3{margin:0 0 6px;font-size:19px;color:var(--navy)}
+.rgrid ul{margin:0;padding-left:20px;line-height:1.5;font-size:16px}
+.rspaces{list-style:none;padding-left:0 !important;display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:6px 18px}
+.rchip{display:inline-block;min-width:76px;text-align:center;border-radius:8px;padding:1px 8px;font-weight:800;font-size:14px;margin-right:6px}
+.rnote{margin:16px 0 14px;color:#3b5378}
+.rclose{position:absolute;right:16px;top:16px;min-height:36px}
+#rulesOk{font-size:19px;min-height:52px;padding:0 28px}
+/* money pop-ups */
+.toasts{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:65;display:grid;gap:8px;pointer-events:none;width:min(440px,92vw)}
+.toast{display:flex;align-items:center;gap:12px;background:var(--white);color:var(--navy);border-radius:16px;padding:10px 16px;box-shadow:0 10px 28px #0008;border-left:8px solid;animation:tin .35s cubic-bezier(.2,1.5,.4,1);transition:opacity .45s,transform .45s}
+.toast.up{border-color:#1f9d63}.toast.down{border-color:#d63b33}
+.toast b{display:block;font-size:18px}.toast.up b{color:#147a4b}.toast.down b{color:#b72e27}
+.toast span{font-size:13px;color:#3b5378}
+.toast.out{opacity:0;transform:translateY(-10px)}
+@keyframes tin{0%{transform:translateY(-20px) scale(.8);opacity:0}100%{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}

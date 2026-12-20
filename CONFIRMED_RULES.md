@@ -75,10 +75,10 @@ Twist spaces (stops 11, 16, 18 = board spaces 33, 48, 55), landing only: answer 
 - The Game Master judges; the site lets the Game Master reveal the answer and authority; never auto-judge by length, keywords or speed; apply money only after the Game Master confirms.
 
 ## 6. Business Opportunity (board spaces 9 and 41) — must choose one
-- A Vessel Maintenance: pay RM1,000; receive RM2,000 after correctly answering a future Ship Inspection question.
+- A Vessel Maintenance: pay RM1,000, then straight away answer a Ship Inspection question (R08 or R14). Correct: receive RM2,000; wrong: nothing more (changed 20 Dec 2026; the Ship Inspection space is now a normal Recall question).
 - B Cargo Insurance: pay RM1,500; cancel one future Cargo Damage penalty.
 - C Save Capital: nothing.
-- Track maintenance investments and unused insurance.
+- Track unused insurance.
 
 ## 7. Port Checkpoints (board spaces 25 and 73)
 - Pay RM500 fee, answer one Recall question; correct +RM1,000, wrong nothing. No normal Recall reward or penalty on top.

@@ -38,7 +38,7 @@ export function newGame(entries, opts = {}) {
     capital: RULES.startCapital,
     finished: false,
     bankrupt: false,
-    maintenance: 0,       // unpaid-out Vessel Maintenance investments
+    maintenance: 0,       // Vessel Maintenance investments bought
     insurance: 0,         // unused Cargo Insurance protections
     recoveryUsed: false,
     missTurns: 0,         // turns to skip (Port Congestion)
@@ -354,11 +354,6 @@ export function judge(state, correct, rng = Math.random) {
     if (q.twist) s.twistDue = { player: p.id, twist: q.twist, space: q.space };
     if (correct) {
       addLedger(s, p, m.correct, `${card.id} correct`);
-      if (q.shipInspection && p.maintenance > 0) {
-        p.maintenance -= 1;
-        addLedger(s, p, MAINTENANCE_PAYOUT, 'Vessel Maintenance payout');
-        note(s, `${p.name}'s Vessel Maintenance investment paid ${fmt(MAINTENANCE_PAYOUT)}.`);
-      }
     } else if (!charge(s, p, m.wrong, `${card.id} wrong`, null, rng)) { if (s.pending) return s; }
     return proceed(s, rng);
   }
@@ -370,6 +365,10 @@ export function judge(state, correct, rng = Math.random) {
       return endTurn(s);
     }
     if (!charge(s, p, q.wrong, `${q.event} wrong`, null, rng) && s.pending) return s;
+    return endTurn(s);
+  }
+  if (q.context === 'maintenance') {
+    if (correct) addLedger(s, p, MAINTENANCE_PAYOUT, 'Vessel Maintenance: Ship Inspection passed');
     return endTurn(s);
   }
   if (q.context === 'port') {
@@ -415,7 +414,7 @@ function goBankrupt(s, p, q) {
   note(s, `${p.name} cannot pay ${fmt(q.owed)} and is bankrupt. The company leaves the game.`);
 }
 
-export function chooseBusiness(state, optionId) {
+export function chooseBusiness(state, optionId, rng = Math.random) {
   const s = clone(state);
   if (!s.pending || s.pending.kind !== 'business') fail('No Business Opportunity is waiting.');
   const p = s.players.find((x) => x.id === s.pending.player);
@@ -427,6 +426,14 @@ export function chooseBusiness(state, optionId) {
   if (opt.id === 'insurance') p.insurance += 1;
   note(s, `${p.name} chose ${opt.label}${opt.cost ? ` and paid ${fmt(opt.cost)}` : ''}.`);
   s.pending = null;
+  if (opt.id === 'maintenance') {
+    // Vessel Maintenance: a Ship Inspection question straight away (Faris, 20 Dec 2026).
+    const ids = POOLS.shipInspection.cards;
+    const card = ids[Math.floor(rng() * ids.length)];
+    s.pending = { kind: 'challenge', context: 'maintenance', player: p.id, card, revealed: false, difficulty: cardById(card).difficulty };
+    note(s, `${p.name} answers Ship Inspection question ${card}. Correct earns ${fmt(MAINTENANCE_PAYOUT)}.`);
+    return s;
+  }
   return endTurn(s);
 }
 

@@ -89,6 +89,7 @@ test('business opportunity: pay and track, turn waits for a choice', () => {
   g = move(g, 2); // p2 -> stop 3
   g = chooseBusiness(g, 'maintenance');
   assert.equal(g.players[1].capital, 9000);
+  g = judge(revealAnswer(g), false);
   assert.equal(g.players[1].maintenance, 1);
 });
 
@@ -188,14 +189,20 @@ test('Port Checkpoint: RM500 fee, Recall question, +RM1,000 if correct, no norma
   assert.equal(bad.players[0].capital, 9500);
 });
 
-test('Ship Inspection (space 5) pays Vessel Maintenance once when correct', () => {
-  let g = at(started(), 1);
-  g.players[0].maintenance = 1;
-  g = move(g, 4, zero);
-  assert.equal(cardById(g.pending.card).topic, 'Implied Duties');
-  g = judge(revealAnswer(g), true);
-  assert.equal(g.players[0].capital, 10000 + 500 + 2000);
-  assert.equal(g.players[0].maintenance, 0);
+test('Vessel Maintenance: pay RM1,000, then a Ship Inspection question right away; correct pays RM2,000', () => {
+  let g = move(started(), 2); // stop 3, Business Opportunity
+  g = chooseBusiness(g, 'maintenance', zero);
+  assert.equal(g.players[0].capital, 9000);
+  assert.equal(g.pending.context, 'maintenance');
+  assert.ok(['R08', 'R14'].includes(g.pending.card));
+  assert.equal(currentPlayer(g).id, 'p1');
+  const ok = judge(revealAnswer(g), true);
+  assert.equal(ok.players[0].capital, 11000); assert.equal(currentPlayer(ok).id, 'p2');
+  const bad = judge(revealAnswer(g), false);
+  assert.equal(bad.players[0].capital, 9000); assert.equal(currentPlayer(bad).id, 'p2');
+  // Ship Inspection space is now a normal Recall question
+  let h = at(started(), 4); h.players[0].maintenance = 1; h = move(h, 1, zero);
+  assert.equal(judge(revealAnswer(h), true).players[0].capital, 10500);
 });
 
 test('distress: recovery question, then pay; bankrupt if still short', () => {

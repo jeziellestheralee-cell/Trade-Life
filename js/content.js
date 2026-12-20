@@ -15,7 +15,7 @@ export const RULES = {
 // Business Opportunity options
 export const BUSINESS_OPTIONS = [
   { id: 'maintenance', label: 'Vessel Maintenance', cost: 1000,
-    text: 'Pay RM1,000. Receive RM2,000 after correctly answering a future Ship Inspection question.' },
+    text: 'Pay RM1,000, then answer a Ship Inspection question now. Correct: receive RM2,000. Wrong: nothing more.' },
   { id: 'insurance', label: 'Cargo Insurance', cost: 1500,
     text: 'Pay RM1,500. Cancel one future Cargo Damage penalty.' },
   { id: 'save', label: 'Save Capital', cost: 0,
@@ -46,7 +46,7 @@ export const CHALLENGE_MONEY = {
   Analysis:    { correct: 2500, wrong: 2000 },
 };
 
-export const MAINTENANCE_PAYOUT = 2000; // paid when the Ship Inspection question (stop 5 = board space 16) is answered correctly
+export const MAINTENANCE_PAYOUT = 2000; // Vessel Maintenance: paid for a correct Ship Inspection question asked right after buying
 export const RECOVERY = { threshold: 3000, reward: 2000, difficulty: 'Analysis' };
 
 // The route: START, then the 28 activity spaces in the order Faris confirmed on 19 Dec 2026

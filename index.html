@@ -23,6 +23,7 @@
         <button id="joinBtn" class="gold">Join a game</button>
         <button id="newBtn" class="ghost">Play on one screen</button>
         <button id="resumeBtn" class="ghost hidden">Continue saved game</button>
+        <button class="ghost rulesBtn">How to play</button>
       </div>
       <p class="err" id="homeErr" role="alert"></p>
     </div>
@@ -51,6 +52,7 @@
     <div class="cta">
       <button id="startOnline" class="gold">Start the game</button>
       <button id="closeRoom" class="ghost">Close the room</button>
+      <button class="ghost rulesBtn">How to play</button>
     </div>
   </div>
 </section>
@@ -72,6 +74,7 @@
     </div>
     <div id="waitBox" class="hidden">
       <h3 class="sub3">Waiting for the Game Master to start</h3>
+      <p><button class="gold rulesBtn">Read how to play while you wait</button></p>
       <ul class="plist lobbylist" id="waitList"></ul>
     </div>
   </div>
@@ -92,6 +95,7 @@
     <div class="cta">
       <button id="toOrder" class="gold">Roll for starting order</button>
       <button id="backHome" class="ghost">Back</button>
+      <button class="ghost rulesBtn">How to play</button>
     </div>
   </div>
 </section>
@@ -108,7 +112,7 @@
 <section id="play" class="screen">
   <div class="wrap topbar">
     <h1>Trade Life <small>The Shipping Journey</small></h1>
-    <div class="chips" id="chips"></div>
+    <div class="topright"><button class="ghost rulesBtn small">How to play</button><div class="chips" id="chips"></div></div>
   </div>
   <div class="wrap game">
     <div class="boardbox">
@@ -143,6 +147,8 @@
   </div>
 </section>
 
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="rules hidden" id="rules" role="dialog" aria-modal="true" aria-labelledby="rulesTitle"><div class="rbox" id="rulesBox"></div></div>
 <div class="pop hidden" id="pop" role="status" aria-live="assertive"></div>
 <button class="soundbtn" id="soundBtn" aria-pressed="true">Sound on</button>
 <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">

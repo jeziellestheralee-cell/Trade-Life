@@ -232,6 +232,7 @@ const SFX = {
   card: () => { tone(880, 0.12, { type: 'triangle', vol: 0.15 }); tone(1320, 0.3, { type: 'triangle', vol: 0.13, at: 0.09 }); },
   event: () => { tone(220, 0.18, { type: 'sawtooth', vol: 0.09 }); tone(330, 0.18, { type: 'sawtooth', vol: 0.09, at: 0.2 }); tone(220, 0.25, { type: 'sawtooth', vol: 0.09, at: 0.4 }); },
   twist: () => { tone(392, 0.2, { type: 'triangle', vol: 0.18 }); tone(311, 0.2, { type: 'triangle', vol: 0.18, at: 0.18 }); tone(262, 0.4, { type: 'triangle', vol: 0.18, at: 0.36 }); },
+  lose: () => { tone(330, 0.16, { type: 'triangle', vol: 0.18 }); tone(220, 0.32, { type: 'triangle', vol: 0.18, at: 0.14, to: 160 }); },
   coin: () => { tone(988, 0.08, { type: 'square', vol: 0.06 }); tone(1319, 0.25, { type: 'square', vol: 0.06, at: 0.08 }); },
 };
 const play = (name) => { try { SFX[name] && SFX[name](); } catch (e) { /* sound is optional */ } };
@@ -326,6 +327,68 @@ function goAfterAnim(name) {
   if (!animating()) { show(name); return; }
   clearTimeout(goTimer);
   goTimer = setTimeout(() => { if (app.screen !== name) show(name); }, anim.end - Date.now() + 700);
+}
+
+// ---------- How to play (simplified rules, built from the game's own values) ----------
+function rulesHTML() {
+  const m = CHALLENGE_MONEY, ins = BUSINESS_OPTIONS.find((o) => o.id === 'insurance'), mt = BUSINESS_OPTIONS.find((o) => o.id === 'maintenance');
+  const chip = (t, c, ink = '#fff') => `<span class="rchip" style="background:${c};color:${ink}">${t}</span>`;
+  return `<button class="ghost rclose" id="rulesClose" aria-label="Close the rules">Close</button>
+  <h2 id="rulesTitle">How to play Trade Life</h2>
+  <p class="rlead">You run a shipping company. Sail from START to FINISH, answer shipping-law questions and finish with the most money.</p>
+  <div class="rgrid">
+    <section><h3>1. Your goal</h3><ul>
+      <li>Everyone starts with <b>${rm(RULES.startCapital)}</b>.</li>
+      <li>Reach <b>FINISH (space ${RULES.boardSize})</b> for a bonus of <b>${rm(RULES.finishReward)}</b>.</li>
+      <li>Companies that finish beat companies that don't. Then the most money wins.</li></ul></section>
+    <section><h3>2. Your turn</h3><ul>
+      <li>Tap <b>Spin</b>. The wheel gives a number from 1 to ${RULES.spinMax}.</li>
+      <li>Your ship sails that many spaces. Do what the space says.</li>
+      <li>Answer questions out loud within 60 seconds. The <b>Game Master</b> decides if you are right.</li></ul></section>
+    <section class="wide"><h3>3. The spaces</h3><ul class="rspaces">
+      <li>${chip('Open sea', '#f4ead2', '#8a6d2f')} Nothing happens.</li>
+      <li>${chip('R', DECK.Recall)} Recall question: right <b>+${rm(m.Recall.correct)}</b>, wrong <b>\u2212${rm(m.Recall.wrong)}</b>.</li>
+      <li>${chip('A', DECK.Application)} Application question: right <b>+${rm(m.Application.correct)}</b>, wrong <b>\u2212${rm(m.Application.wrong)}</b>.</li>
+      <li>${chip('AN', DECK.Analysis)} Analysis question: right <b>+${rm(m.Analysis.correct)}</b>, wrong <b>\u2212${rm(m.Analysis.wrong)}</b>.</li>
+      <li>${chip('Port', '#0b2545')} Pay ${rm(PORT.fee)}, then answer a Recall question. Right earns ${rm(PORT.reward)}.</li>
+      <li>${chip('Business', '#fff1c7', '#0b2545')} Pick one: Vessel Maintenance (pay ${rm(mt.cost)}, then answer a Ship Inspection question: right earns ${rm(MAINTENANCE_PAYOUT)}), Cargo Insurance (pay ${rm(ins.cost)}, cancels one Cargo Damage penalty) or Save Capital.</li>
+      <li>${chip('Event', '#d63b33')} Draw a red card: good luck, bad luck, miss a turn, move back or answer a question.</li>
+      <li>${chip('Twist', '#140f2b', '#ffd36b')} Answer an Analysis question, then a twist card: everyone answers, or you challenge an opponent.</li>
+    </ul></section>
+    <section><h3>4. Running out of money</h3><ul>
+      <li>Can't pay a penalty? You get <b>one rescue</b> per game: answer an Analysis question, right gives ${rm(RECOVERY.reward)}.</li>
+      <li>Still can't pay? You are <b>bankrupt</b> and out.</li>
+      <li>If only one company is left, it wins.</li></ul></section>
+    <section><h3>5. The end</h3><ul>
+      <li>The game ends when everyone has finished, or when time runs out (the round is completed first).</li>
+      <li>A tie is settled with one more Analysis question.</li></ul></section>
+  </div>
+  <p class="rnote">Playing online? The Game Master hosts the room and reads out the code. Everyone else taps <b>Join a game</b> on their phone.</p>
+  <button class="gold" id="rulesOk">Got it, let's sail</button>`;
+}
+function openRules() { $('rulesBox').innerHTML = rulesHTML(); $('rules').classList.remove('hidden'); $('rulesOk').focus(); }
+function closeRules() { $('rules').classList.add('hidden'); }
+
+// ---------- money pop-ups ----------
+// Every change of money in the ledger gets a short pop-up: "Ocean Star lost RM1,000!"
+function moneyPops() {
+  const g = app.game; if (!g || !g.ledger) return;
+  const top = g.ledger.length ? g.ledger[g.ledger.length - 1].seq : 0;
+  if (app.moneySeen == null || app.moneySeen > top) { app.moneySeen = top; return; }
+  const fresh = g.ledger.filter((l) => l.seq > app.moneySeen && l.amount !== 0);
+  app.moneySeen = top;
+  fresh.slice(-4).forEach((l, i) => setTimeout(() => toast(l), i * 450));
+}
+function toast(l) {
+  const who = app.game.players.find((x) => x.id === l.player); if (!who) return;
+  const up = l.amount > 0;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (up ? 'up' : 'down');
+  el.innerHTML = `${shipIcon(who.token, 34)}<div><b>${esc(who.name)} ${up ? 'received' : 'lost'} ${rm(Math.abs(l.amount))}!</b><span>${esc(l.reason)}</span></div>`;
+  $('toasts').appendChild(el);
+  play(up ? 'coin' : 'lose');
+  setTimeout(() => el.classList.add('out'), 2600);
+  setTimeout(() => el.remove(), 3100);
 }
 
 // ---------- screens ----------
@@ -430,7 +493,7 @@ function renderPlay() {
   $('plist').innerHTML = g.order.map((id) => {
     const q = g.players.find((x) => x.id === id);
     const st = q.bankrupt ? 'Bankrupt' : q.finished && !(spin && q.id === last.player) ? 'Finished' : `Space ${shownPos(q)}`;
-    const extra = [q.maintenance ? `Maintenance ×${q.maintenance}` : '', q.insurance ? `Insurance ×${q.insurance}` : '', q.missTurns ? 'Misses next turn' : ''].filter(Boolean).join(' · ');
+    const extra = [q.insurance ? `Insurance ×${q.insurance}` : '', q.missTurns ? 'Misses next turn' : ''].filter(Boolean).join(' · ');
     return `<li class="${q.id === p.id ? 'now' : ''}">${shipIcon(q.token, 36)}<div><div class="nm">${esc(q.name)}${isClient() && app.me.pid === q.id ? ' <span class="mine">(you)</span>' : ''}</div><div class="st">${st}${extra ? ' · ' + extra : ''}</div></div><div class="cap">${rm(q.capital)}</div></li>`;
   }).join('');
   $('log').innerHTML = g.log.slice().reverse().map((l) => `<li>${esc(l.text)}</li>`).join('');
@@ -440,6 +503,7 @@ function renderPlay() {
     return `<li><span>${esc(who.name)} · ${esc(l.reason)}</span><span class="amt ${up ? 'up' : 'down'}">${up ? '+' : '−'}${rm(Math.abs(l.amount))}</span><span class="bal">${rm(l.balance)}</span></li>`;
   }).join('');
   renderModal();
+  if (!animating()) moneyPops();
   if (app.focus) showSpace(app.focus);
 }
 
@@ -456,7 +520,6 @@ function spaceHelp(s) {
       const m = CHALLENGE_MONEY[s.difficulty];
       const topic = s.topic === 'Any' ? 'any topic' : s.topic;
       let t = `Draw a ${s.difficulty} card on ${topic}. Correct +${rm(m.correct)}, wrong \u2212${rm(m.wrong)}.`;
-      if (s.shipInspection) t += ` A Vessel Maintenance investment pays ${rm(MAINTENANCE_PAYOUT)} when this is answered correctly.`;
       return t;
     }
     case 'business': return 'Choose one: Vessel Maintenance (pay RM1,000), Cargo Insurance (pay RM1,500) or Save Capital.';
@@ -496,10 +559,11 @@ function cardBlock(cardId, revealed) {
 
 function stakes(q) {
   if (q.context === 'port') return [`+${rm(PORT.reward)}`, 'No money'];
+  if (q.context === 'maintenance') return [`+${rm(MAINTENANCE_PAYOUT)}`, 'No money'];
   if (q.context === 'recovery') return [`+${rm(RECOVERY.reward)}, then pay ${rm(q.owed)}`, `No money; ${rm(q.owed)} still owed`];
   if (q.context === 'event') return ['No penalty', `\u2212${rm(q.wrong)}${q.cargoDamage ? ' (Cargo Insurance cancels it)' : ''}`];
   const m = CHALLENGE_MONEY[q.difficulty];
-  return [`+${rm(m.correct)}${q.shipInspection ? ' (plus maintenance payout if invested)' : ''}`, `\u2212${rm(m.wrong)}`];
+  return [`+${rm(m.correct)}`, `\u2212${rm(m.wrong)}`];
 }
 
 function renderModal() {
@@ -531,7 +595,7 @@ function renderModal() {
       <p class="err" id="mErr" role="alert"></p>`;
   } else {
     const sp = q.space ? BOARD[q.space - 1] : null;
-    const title = q.context === 'port' ? 'Port Checkpoint' : q.context === 'recovery' ? 'Business Recovery Opportunity'
+    const title = q.context === 'port' ? 'Port Checkpoint' : q.context === 'maintenance' ? 'Vessel Maintenance: Ship Inspection' : q.context === 'recovery' ? 'Business Recovery Opportunity'
       : q.context === 'event' ? `${q.event} ${E.eventById(q.event).title}` : sp.type === 'twist' ? `${sp.label}: normal challenge` : sp.label;
     const sub = q.context === 'recovery' ? `${p.name} is in financial distress and owes ${rm(q.owed)}. Answer this Analysis card to receive ${rm(RECOVERY.reward)}.`
       : `${p.name}, read the question aloud and answer within 60 seconds.`;
@@ -646,6 +710,8 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'leaveBtn') { client?.send({ t: 'leave', cid: app.me.cid }); endOnline(); app.mode = 'local'; app.game = null; show('home'); }
   else if (t.id === 'startOnline') startOnlineGame();
   else if (t.id === 'closeRoom') { endOnline(); app.mode = 'local'; app.room = null; app.game = null; show('home'); }
+  else if (t.classList.contains('rulesBtn')) openRules();
+  else if (t.id === 'rulesClose' || t.id === 'rulesOk') closeRules();
   else if (t.id === 'soundBtn') { app.sound = app.sound === false; renderSoundBtn(); save(); if (app.sound) play('pop'); }
   else if (t.id === 'resumeBtn') show(app.game.phase === 'order' ? 'order' : 'play');
   else if (t.id === 'backHome' || t.id === 'homeBtn') show('home');
@@ -660,7 +726,7 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'toOrder') {
     try {
       app.game = E.newGame(app.setup.players, { timeLimit: app.setup.time });
-      app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; anim = null;
+      app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; app.moneySeen = null; anim = null;
       $('setupErr').textContent = '';
       show('order');
     } catch (e) { if (e instanceof E.RuleError) $('setupErr').textContent = e.message; else throw e; }
@@ -688,6 +754,7 @@ document.addEventListener('click', (ev) => {
 });
 
 document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && !$('rules').classList.contains('hidden')) { closeRules(); return; }
   const sp = ev.target.closest && ev.target.closest('.sp');
   if (sp && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); showSpace(+sp.dataset.n); }
 });
@@ -819,7 +886,7 @@ function startOnlineGame() {
     app.game = E.newGame(room.lobby.map((e) => ({ name: e.name, token: e.token })), { timeLimit: room.time });
   } catch (e) { if (e instanceof E.RuleError) { $('lobbyErr').textContent = e.message; return; } throw e; }
   room.seats = Object.fromEntries(room.lobby.map((e, i) => [e.cid, 'p' + (i + 1)]));
-  app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; anim = null; $('lobbyErr').textContent = '';
+  app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; app.moneySeen = null; anim = null; $('lobbyErr').textContent = '';
   show('order');
   broadcastState();
 }
