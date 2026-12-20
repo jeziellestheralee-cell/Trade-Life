@@ -604,14 +604,12 @@ function cardBlock(cardId, revealed) {
   const c = E.cardById(cardId);
   const auth = c.authority;
   const cases = auth.cases.map((k) => `<li>${esc(REFERENCE_CASES[k])}</li>`).join('');
-  const status = auth.status === 'verified' ? 'Case authority verified by the group' : 'Case authority pending verification';
   return `<div class="qcard" style="--deck:${DECK[c.difficulty]}">
     <div class="qhead"><span>${esc(c.difficulty)} card ${esc(c.id)}</span><span>${esc(c.topic)}</span></div>
     <p class="q">${esc(c.question)}</p>
     ${revealed ? `<div class="ans"><h4>Answer key</h4><p>${esc(c.answer)}</p>
       <h4>Explanation</h4><p>${esc(c.explanation)}</p>
-      <h4>Legal principle</h4><p>${esc(auth.principle)}</p>${cases ? `<h4>Case authority</h4><ul>${cases}</ul>` : ''}
-      <p class="tagline">${esc(status)}${CARD_STATUS === 'proposed' ? ' · explanation proposed, awaiting the group\u2019s review' : ''}</p></div>` : ''}
+      <h4>Legal principle</h4><p>${esc(auth.principle)}</p>${cases ? `<h4>Case authority</h4><ul>${cases}</ul>` : ''}</div>` : ''}
   </div>`;
 }
 
