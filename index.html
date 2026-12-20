@@ -100,6 +100,7 @@
   <div class="wrap panelpage">
     <h2>Who sails first?</h2>
     <p class="lead" id="orderLead">Each player spins the wheel. The highest number goes first, then play follows the order players were entered.</p>
+    <div class="orderwheel" id="orderWheel"></div>
     <div class="ocards" id="ocards"></div>
   </div>
 </section>
@@ -111,7 +112,7 @@
   </div>
   <div class="wrap game">
     <div class="boardbox">
-      <div class="boardscroll" id="board"></div>
+      <div class="boardscroll" id="boardWrap"><div class="boardzoom" id="board"></div></div>
       <div class="spaceinfo" id="spaceInfo" aria-live="polite">Tap a space to see what it does.</div>
     </div>
     <div class="side">
@@ -142,6 +143,8 @@
   </div>
 </section>
 
+<div class="pop hidden" id="pop" role="status" aria-live="assertive"></div>
+<button class="soundbtn" id="soundBtn" aria-pressed="true">Sound on</button>
 <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <div class="box" id="mBox">
   </div>

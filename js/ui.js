@@ -145,7 +145,7 @@ function boardSVG(game, opts = {}) {
 
   // tokens: group by space, fan out around the tile
   const bySpace = {};
-  const shown = (p) => (opts.holdAt && opts.holdAt.player === p.id ? opts.holdAt.pos : p.pos);
+  const shown = (p) => (game ? shownPos(p) : p.pos);
   players.filter((p) => !p.bankrupt).forEach((p) => (bySpace[shown(p)] = bySpace[shown(p)] || []).push(p));
   const offs = [[-20, -20], [20, -20], [-20, 20], [20, 20], [0, -26], [0, 26]];
   const cur = game && game.phase === 'play' ? E.currentPlayer(game) : null;
@@ -155,7 +155,10 @@ function boardSVG(game, opts = {}) {
       const big = BOARD[+n - 1].type === 'start' || BOARD[+n - 1].type === 'finish' ? 1.55 : 1;
       const [ox, oy] = ps.length === 1 ? [20 * big, 18 * big] : offs[i].map((v) => v * big);
       const ring = cur && cur.id === p.id ? `<circle r="18" fill="none" stroke="#f2b632" stroke-width="4"/>` : '';
-      return `<g transform="translate(${(x + ox).toFixed(1)} ${(y + oy).toFixed(1)})">${ring}<g transform="translate(-15 -15)">${shipIcon(p.token, 30)}</g></g>`;
+      const moving = animating() && anim.kind === 'move' && anim.r.player === p.id && anim.step > 0;
+      const col = tokenOf(p.token).colour;
+      const tag = `<g transform="translate(13 -15)"><circle r="8.5" fill="${col}" stroke="#fff" stroke-width="2"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="${p.token === 'tug' || p.token === 'tanker' ? '#0b2545' : '#fff'}">${esc(p.name.trim()[0].toUpperCase())}</text></g>`;
+      return `<g transform="translate(${(x + ox).toFixed(1)} ${(y + oy).toFixed(1)})"><g class="${moving ? 'hop' : ''}" data-step="${moving ? anim.step : ''}">${ring}<g transform="translate(-15 -15)">${shipIcon(p.token, 30)}</g>${tag}</g></g>`;
     }).join('');
   }).join('');
 
@@ -186,7 +189,7 @@ function boardSVG(game, opts = {}) {
 
 // ---------- drawing: spinning wheel ----------
 const WHEEL_COLS = ['#e8453c', '#f2b632', '#2fb57a', '#2f7fe0', '#8f5bd6', '#ff8a1f', '#13a3a3', '#d64f8f', '#1f9d63', '#0b2545'];
-function wheelSVG() {
+function wheelSVG(rotId = 'wheelRot') {
   const n = RULES.spinMax, R = 96, seg = 360 / n;
   const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [(r * Math.cos(a)).toFixed(2), (r * Math.sin(a)).toFixed(2)]; };
   let slices = '';
@@ -198,27 +201,131 @@ function wheelSVG() {
   }
   return `<svg viewBox="-110 -118 220 228" width="210" height="218" aria-hidden="true">
     <circle r="104" fill="#0b2545" stroke="#f2b632" stroke-width="5"/>
-    <g id="wheelRot">${slices}</g>
+    <g id="${rotId}" class="wheelrot">${slices}</g>
     <circle r="16" fill="#f2b632" stroke="#0b2545" stroke-width="4"/>
     <path d="M-13 -116 L13 -116 L0 -88Z" fill="#fff" stroke="#0b2545" stroke-width="3" stroke-linejoin="round"/>
   </svg>`;
 }
-const SPIN_MS = 3200;
-const spinning = () => Date.now() < (app.spinEnd || 0);
-function setWheel(animate) {
-  const g = $('wheelRot'); if (!g) return;
-  g.style.transition = animate ? `transform ${SPIN_MS}ms cubic-bezier(.12,.7,.15,1)` : 'none';
-  g.style.transform = `rotate(${app.wheelRot || 0}deg)`;
+const SPIN_MS = 3200, POP_MS = 1500, HOP_MS = 340, ZOOM_IN = 650, ZOOM_OUT = 750, ZOOM = 2.4;
+const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+// ---------- sound effects (made in the browser, no sound files) ----------
+let actx = null;
+function audio() {
+  if (app.sound === false) return null;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
 }
-function startSpin(value) {
+function tone(freq, dur, { type = 'sine', vol = 0.15, at = 0, to = null } = {}) {
+  const c = audio(); if (!c) return;
+  const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SFX = {
+  tick: () => tone(1500, 0.03, { type: 'square', vol: 0.04 }),
+  pop: () => { tone(523, 0.14, { type: 'triangle', vol: 0.2 }); tone(659, 0.14, { type: 'triangle', vol: 0.2, at: 0.1 }); tone(784, 0.28, { type: 'triangle', vol: 0.2, at: 0.2 }); },
+  hop: () => tone(260, 0.16, { vol: 0.22, to: 640 }),
+  card: () => { tone(880, 0.12, { type: 'triangle', vol: 0.15 }); tone(1320, 0.3, { type: 'triangle', vol: 0.13, at: 0.09 }); },
+  event: () => { tone(220, 0.18, { type: 'sawtooth', vol: 0.09 }); tone(330, 0.18, { type: 'sawtooth', vol: 0.09, at: 0.2 }); tone(220, 0.25, { type: 'sawtooth', vol: 0.09, at: 0.4 }); },
+  twist: () => { tone(392, 0.2, { type: 'triangle', vol: 0.18 }); tone(311, 0.2, { type: 'triangle', vol: 0.18, at: 0.18 }); tone(262, 0.4, { type: 'triangle', vol: 0.18, at: 0.36 }); },
+  coin: () => { tone(988, 0.08, { type: 'square', vol: 0.06 }); tone(1319, 0.25, { type: 'square', vol: 0.06, at: 0.08 }); },
+};
+const play = (name) => { try { SFX[name] && SFX[name](); } catch (e) { /* sound is optional */ } };
+// Browsers only allow sound after the person has clicked or tapped once.
+document.addEventListener('pointerdown', () => audio(), { once: true });
+
+// ---------- spin, pop-up and hop animation ----------
+// anim is screen-only state (never saved or sent): the wheel turns, a pop-up names the number,
+// then the token hops one space at a time. Cards wait until it ends.
+let anim = null, animTimer = null, goTimer = null;
+const animating = () => !!(anim && Date.now() < anim.end);
+const spinning = animating;
+function setWheel(animate, rotId = 'wheelRot', rot = app.wheelRot) {
+  const g = $(rotId); if (!g) return;
+  g.style.transition = animate ? `transform ${SPIN_MS}ms cubic-bezier(.12,.7,.15,1)` : 'none';
+  g.style.transform = `rotate(${rot || 0}deg)`;
+}
+function startAnim(kind, r) {
+  const reduce = reduceMotion();
   const seg = 360 / RULES.spinMax;
-  const want = (360 - (value - 0.5) * seg) % 360;
-  const cur = app.wheelRot || 0;
-  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  app.wheelRot = Math.ceil(cur / 360) * 360 + (reduce ? 0 : 360 * 5) + want;
-  app.spinEnd = Date.now() + (reduce ? 300 : SPIN_MS);
-  setWheel(!reduce);
-  setTimeout(() => { if (app.screen === 'play') { render(); save(); } }, (reduce ? 300 : SPIN_MS) + 60);
+  const key = kind === 'order' ? 'orderRot' : 'wheelRot';
+  const cur = app[key] || 0;
+  const turns = reduce ? 0 : 360 * 5;
+  app[key] = Math.ceil(cur / 360) * 360 + turns + (360 - (r.value - 0.5) * seg) % 360;
+  const spin = reduce ? 200 : SPIN_MS, pop = reduce ? 900 : POP_MS, hop = reduce ? 0 : HOP_MS;
+  const hops = kind === 'move' && !reduce ? Math.max(0, r.to - r.from) : 0;
+  const zin = hops ? ZOOM_IN : 0, zout = hops ? ZOOM_OUT : 0;
+  const who = app.game.players.find((x) => x.id === r.player);
+  anim = { kind, r, who, t0: Date.now(), spin, pop, hop, hops, step: reduce && kind === 'move' ? r.to - r.from : -1, seg: 0, turns, phase: 'spin' };
+  anim.hopStart = spin + pop + zin;
+  anim.outAt = anim.hopStart + hops * hop + (hops ? 120 : 0);
+  anim.end = anim.t0 + anim.outAt + zout;
+  setWheel(!reduce, kind === 'order' ? 'wheelRot2' : 'wheelRot', app[key]);
+  clearInterval(animTimer);
+  animTimer = setInterval(animTick, 40);
+}
+function animTick() {
+  const a = anim; if (!a) return clearInterval(animTimer);
+  const t = Date.now() - a.t0;
+  if (t < a.spin) {
+    // tick once per number passing the pointer (the wheel slows down like the CSS curve)
+    const p = 1 - Math.pow(1 - t / a.spin, 3);
+    const passed = Math.floor((a.turns + 180) * p / (360 / RULES.spinMax));
+    if (passed !== a.seg) { a.seg = passed; play('tick'); }
+    return;
+  }
+  if (a.phase === 'spin') { a.phase = 'pop'; showPop(a); play('pop'); }
+  if (t < a.spin + a.pop) return;
+  if (a.phase === 'pop') { a.phase = 'zoom'; hidePop(); if (a.hops) zoomTo(a.r.from); }
+  if (a.hops && t >= a.hopStart && t < a.outAt) {
+    a.phase = 'hop';
+    const step = Math.min(a.hops, Math.floor((t - a.hopStart) / a.hop) + 1);
+    if (step !== a.step) { a.step = step; play('hop'); if (app.screen === 'play') renderPlay(); zoomTo(a.r.from + step); }
+  }
+  if (t >= a.outAt && a.phase !== 'out') { a.phase = 'out'; a.step = a.hops; zoomTo(null); }
+  if (Date.now() >= a.end) { clearInterval(animTimer); hidePop(); render(); save(); }
+}
+function showPop(a) {
+  const el = $('pop'); if (!el) return;
+  el.innerHTML = `<div class="popin">${shipIcon(a.who.token, 64)}<p><b>${esc(a.who.name)}</b> spun a</p><div class="popnum">${a.r.value}!</div></div>`;
+  el.classList.remove('hidden');
+}
+// Camera: zoom the board in on a space and keep it in the middle of what the player can see;
+// zoomTo(null) zooms back out.
+function zoomTo(n) {
+  const z = $('board'), wrap = $('boardWrap'); if (!z || !wrap) return;
+  if (n == null || app.screen !== 'play') { z.style.transition = `transform ${ZOOM_OUT}ms ease-in-out`; z.style.transform = ''; wrap.classList.remove('zooming'); return; }
+  const svg = z.querySelector('svg'); if (!svg) return;
+  const k = Math.max(z.offsetWidth, 620) / VIEW.w; // layout width, unaffected by the zoom itself
+  const { x, y } = spaceXY(n);
+  const box = wrap.getBoundingClientRect();
+  const top = Math.max(0, -box.top), bottom = Math.min(box.height, window.innerHeight - box.top);
+  const cx = wrap.scrollLeft + wrap.clientWidth / 2, cy = bottom > top ? (top + bottom) / 2 : box.height / 2;
+  z.style.transition = `transform ${wrap.classList.contains('zooming') ? HOP_MS : ZOOM_IN}ms ease-in-out`;
+  z.style.transformOrigin = '0 0';
+  // keep the zoomed board covering the whole frame (no empty edges)
+  const clamp = (v, lo) => Math.min(0, Math.max(lo, v));
+  const tx = clamp(cx - x * k * ZOOM, wrap.scrollLeft + wrap.clientWidth - VIEW.w * k * ZOOM);
+  const ty = clamp(cy - y * k * ZOOM, box.height - VIEW.h * k * ZOOM);
+  z.style.transform = `translate(${tx}px, ${ty}px) scale(${ZOOM})`;
+  wrap.classList.add('zooming');
+}
+function hidePop() { $('pop')?.classList.add('hidden'); }
+// Where to draw a player's token while their move is being shown.
+function shownPos(p) {
+  if (!animating() || anim.kind !== 'move' || anim.r.player !== p.id) return p.pos;
+  return anim.r.from + Math.max(0, anim.step);
+}
+// Change screen once the current animation has finished (e.g. the last spin decides the order).
+function goAfterAnim(name) {
+  render(); save();
+  if (!animating()) { show(name); return; }
+  clearTimeout(goTimer);
+  goTimer = setTimeout(() => { if (app.screen !== name) show(name); }, anim.end - Date.now() + 700);
 }
 
 // ---------- screens ----------
@@ -266,14 +373,19 @@ function renderSetup() {
 // order
 function renderOrder() {
   const g = app.game, o = g.orderRoll;
+  if (!$('orderWheel').firstChild) { $('orderWheel').innerHTML = wheelSVG('wheelRot2'); setWheel(false, 'wheelRot2', app.orderRot); }
+  const ol = g.orderLast;
+  if (ol && ol.id !== app.orderSpun) { app.orderSpun = ol.id; startAnim('order', ol); }
+  const busy = animating() && anim.kind === 'order';
+  const hideVal = (pid) => busy && anim.r.player === pid;
   $('orderLead').textContent = o.tieRound
     ? `Tie for the highest number. Only ${o.contenders.map((id) => g.players.find((p) => p.id === id).name).join(' and ')} spin again.`
     : 'Each player spins the wheel. The highest number goes first, then play follows the order players were entered.';
   $('ocards').innerHTML = g.players.map((p) => {
     const inRound = o.contenders.includes(p.id), v = o.rolls[p.id];
     return `<div class="ocard ${inRound ? '' : 'out'}">${shipIcon(p.token, 56)}<b>${esc(p.name)}${isClient() && app.me.pid === p.id ? ' <span class="mine">(you)</span>' : ''}</b>
-      <div class="face">${v != null ? v : inRound ? '?' : '–'}</div>
-      ${inRound && v == null && mine(p.id) ? `<button class="gold" data-oroll="${p.id}">${isHost() ? 'Spin for them' : 'Spin'}</button>` : `<span class="msg">${inRound && v == null ? 'Waiting to spin' : inRound ? 'Spun' : 'Waiting'}</span>`}
+      <div class="face">${v != null && !hideVal(p.id) ? v : hideVal(p.id) ? '\u2026' : inRound ? '?' : '\u2013'}</div>
+      ${inRound && v == null && mine(p.id) ? `<button class="gold" data-oroll="${p.id}" ${busy ? 'disabled' : ''}>${isHost() ? 'Spin for them' : 'Spin'}</button>` : `<span class="msg">${inRound && v == null ? 'Waiting to spin' : inRound ? 'Spun' : 'Waiting'}</span>`}
     </div>`;
   }).join('');
 }
@@ -303,21 +415,21 @@ function renderPlay() {
       <button class="gold spinbtn" id="rollBtn">Spin</button><p class="msg" id="turnMsg" aria-live="polite"></p>`;
     setWheel(false);
   }
-  if (last && last.id !== app.spun) { app.spun = last.id; startSpin(last.value); }
-  const spin = spinning() && last;
-  $('board').innerHTML = boardSVG(g, spin ? { holdAt: { player: last.player, pos: last.from } } : {});
+  if (last && last.id !== app.spun) { app.spun = last.id; startAnim('move', last); }
+  const spin = animating() && anim.kind === 'move' && last;
+  $('board').innerHTML = boardSVG(g);
   renderChips();
   const p = spin ? g.players.find((x) => x.id === last.player) : E.currentPlayer(g) || g.players.find((x) => x.id === last.player);
   const whose = isClient() ? (mine(p.id) ? 'Your turn' : `${esc(p.name)}\u2019s turn`) : 'Your turn';
-  $('turnHead').innerHTML = `<div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>${whose} · space ${spin ? last.from : p.pos} of ${RULES.boardSize}</span></div></div>`;
+  $('turnHead').innerHTML = `<div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>${whose} · space ${shownPos(p)} of ${RULES.boardSize}</span></div></div>`;
   const btn = $('rollBtn');
   btn.disabled = !!(spin || g.pending || !mine(p.id) || g.phase !== 'play');
   btn.textContent = 'Spin';
   btn.setAttribute('aria-label', isHost() || !isClient() ? `Spin for ${p.name}` : 'Spin');
-  $('turnMsg').textContent = spin ? `${p.name} is spinning\u2026` : !mine(p.id) ? `Waiting for ${p.name} to spin.` : last ? lastMoveText(g) : 'Spin the wheel to set sail from START.';
+  $('turnMsg').textContent = spin ? (anim.phase === 'hop' ? `${p.name} sails ${last.value} spaces\u2026` : `${p.name} is spinning\u2026`) : !mine(p.id) ? `Waiting for ${p.name} to spin.` : last ? lastMoveText(g) : 'Spin the wheel to set sail from START.';
   $('plist').innerHTML = g.order.map((id) => {
     const q = g.players.find((x) => x.id === id);
-    const st = q.bankrupt ? 'Bankrupt' : q.finished && !(spin && q.id === last.player) ? 'Finished' : `Space ${spin && q.id === last.player ? last.from : q.pos}`;
+    const st = q.bankrupt ? 'Bankrupt' : q.finished && !(spin && q.id === last.player) ? 'Finished' : `Space ${shownPos(q)}`;
     const extra = [q.maintenance ? `Maintenance ×${q.maintenance}` : '', q.insurance ? `Insurance ×${q.insurance}` : '', q.missTurns ? 'Misses next turn' : ''].filter(Boolean).join(' · ');
     return `<li class="${q.id === p.id ? 'now' : ''}">${shipIcon(q.token, 36)}<div><div class="nm">${esc(q.name)}${isClient() && app.me.pid === q.id ? ' <span class="mine">(you)</span>' : ''}</div><div class="st">${st}${extra ? ' · ' + extra : ''}</div></div><div class="cap">${rm(q.capital)}</div></li>`;
   }).join('');
@@ -394,7 +506,9 @@ function renderModal() {
   const g = app.game;
   const q = g && app.screen === 'play' && !spinning() ? g.pending : null;
   $('modal').classList.toggle('hidden', !q);
-  if (!q) return;
+  if (!q) { app.cardSound = null; return; }
+  const sk = `${q.kind}:${q.card || ''}:${q.step || ''}:${q.player}`;
+  if (app.cardSound !== sk) { app.cardSound = sk; play(q.kind === 'event' ? 'event' : q.kind === 'twist' ? 'twist' : q.kind === 'business' ? 'coin' : 'card'); }
   const p = g.players.find((x) => x.id === q.player);
   const box = $('mBox');
   if (q.kind === 'event') {
@@ -499,8 +613,8 @@ function renderOver() {
 function act(fn, errEl) {
   try { app.game = fn(app.game); if (errEl) errEl.textContent = ''; }
   catch (e) { if (e instanceof E.RuleError && errEl) { errEl.textContent = e.message; return false; } throw e; }
-  if (app.game.phase === 'play' && app.screen === 'order') { app.clock = { startedAt: Date.now(), limitMs: app.game.timeLimit * 60000 }; show('play'); }
-  else if (app.game.phase === 'over') { if (app.screen === 'over') { render(); save(); } else show('over'); }
+  if (app.game.phase === 'play' && app.screen === 'order') { app.clock = { startedAt: Date.now(), limitMs: app.game.timeLimit * 60000 }; goAfterAnim('play'); }
+  else if (app.game.phase === 'over') { if (app.screen === 'over') { render(); save(); } else goAfterAnim('over'); }
   else { render(); save(); }
   if (isHost()) broadcastState();
   return true;
@@ -532,6 +646,7 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'leaveBtn') { client?.send({ t: 'leave', cid: app.me.cid }); endOnline(); app.mode = 'local'; app.game = null; show('home'); }
   else if (t.id === 'startOnline') startOnlineGame();
   else if (t.id === 'closeRoom') { endOnline(); app.mode = 'local'; app.room = null; app.game = null; show('home'); }
+  else if (t.id === 'soundBtn') { app.sound = app.sound === false; renderSoundBtn(); save(); if (app.sound) play('pop'); }
   else if (t.id === 'resumeBtn') show(app.game.phase === 'order' ? 'order' : 'play');
   else if (t.id === 'backHome' || t.id === 'homeBtn') show('home');
   else if (t.id === 'addP') {
@@ -545,14 +660,14 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'toOrder') {
     try {
       app.game = E.newGame(app.setup.players, { timeLimit: app.setup.time });
-      app.clock = null; app.focus = null; app.spun = null; app.spinEnd = 0;
+      app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; anim = null;
       $('setupErr').textContent = '';
       show('order');
     } catch (e) { if (e instanceof E.RuleError) $('setupErr').textContent = e.message; else throw e; }
   }
-  else if (t.dataset.oroll) act((g) => E.rollForOrder(g, t.dataset.oroll, E.spinWheel()));
+  else if (t.dataset.oroll && !animating()) act((g) => E.rollForOrder(g, t.dataset.oroll, E.spinWheel()));
   else if (t.id === 'rollBtn') {
-    if (spinning()) return;
+    if (animating()) return;
     act((g) => E.takeTurn(g, E.spinWheel()));
   }
   else if (t.dataset.biz) { act((g) => E.chooseBusiness(g, t.dataset.biz), $('mErr')); $('rollBtn')?.focus(); }
@@ -607,7 +722,13 @@ function setStat(kind) {
   netStatus = kind;
   renderNetBits();
 }
+function renderSoundBtn() {
+  const b = $('soundBtn'); if (!b) return;
+  b.textContent = app.sound === false ? '\u{1F507} Sound off' : '\u{1F50A} Sound on';
+  b.setAttribute('aria-pressed', String(app.sound !== false));
+}
 function renderNetBits() {
+  renderSoundBtn();
   const [text, cls] = STAT[netStatus] || (netStatus.startsWith('error:') ? ['Room error: ' + netStatus.slice(6), 'bad'] : ['', '']);
   for (const id of ['hostStat', 'joinStat', 'playStat']) {
     const el = $(id); if (!el) continue;
@@ -698,7 +819,7 @@ function startOnlineGame() {
     app.game = E.newGame(room.lobby.map((e) => ({ name: e.name, token: e.token })), { timeLimit: room.time });
   } catch (e) { if (e instanceof E.RuleError) { $('lobbyErr').textContent = e.message; return; } throw e; }
   room.seats = Object.fromEntries(room.lobby.map((e, i) => [e.cid, 'p' + (i + 1)]));
-  app.clock = null; app.focus = null; app.spun = null; app.spinEnd = 0; $('lobbyErr').textContent = '';
+  app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; anim = null; $('lobbyErr').textContent = '';
   show('order');
   broadcastState();
 }
@@ -752,7 +873,9 @@ function clientMessage(d) {
     app.game = d.game; app.clock = d.clock || null; app.remoteLobby = d.lobby || app.remoteLobby;
     app.me.pid = (d.seats || {})[app.me.cid] || null;
     const want = d.game.phase === 'order' ? 'order' : d.game.phase === 'over' ? 'over' : 'play';
-    if (app.screen !== want) show(want); else { render(); save(); }
+    if (app.screen === want) { render(); save(); }
+    else if ((app.screen === 'order' && want === 'play') || (app.screen === 'play' && want === 'over')) goAfterAnim(want);
+    else show(want);
   }
 }
 

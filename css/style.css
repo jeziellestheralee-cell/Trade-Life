@@ -172,3 +172,19 @@ footer{color:var(--soft);font-size:13px;padding:18px 0 28px;border-top:1px solid
 #wheelRot{transform-origin:0 0}
 .spinbtn{width:100%;font-size:22px;min-height:56px;letter-spacing:.5px}
 @media(min-width:900px){.side{position:sticky;top:12px;align-self:start}}
+/* spin pop-up, hopping tokens, sound button */
+.wheelrot{transform-origin:0 0}
+.orderwheel{display:grid;place-items:center;margin:0 0 18px}
+.orderwheel svg{filter:drop-shadow(0 6px 12px #0007)}
+.pop{position:fixed;inset:0;display:grid;place-items:center;z-index:60;pointer-events:none;background:rgba(6,22,43,.35)}
+.pop.hidden{display:none}
+.popin{background:var(--white);color:var(--navy);border:5px solid var(--gold);border-radius:26px;padding:22px 40px 18px;text-align:center;box-shadow:0 18px 40px #0009;animation:popin .45s cubic-bezier(.2,1.6,.4,1)}
+.popin p{margin:8px 0 0;font-size:22px}
+.popnum{font-family:"Baloo 2",sans-serif;font-size:84px;font-weight:800;line-height:1;color:#d63b33}
+@keyframes popin{0%{transform:scale(.3);opacity:0}100%{transform:none;opacity:1}}
+.hop{animation:hop .3s ease-out}
+@keyframes hop{0%{transform:translateY(0)}45%{transform:translateY(-26px) scale(1.12)}100%{transform:translateY(0)}}
+.soundbtn{position:fixed;left:12px;bottom:12px;z-index:55;background:var(--navy);color:#fff;border:2px solid var(--gold);border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;min-height:0}
+@media(prefers-reduced-motion:reduce){.hop,.popin{animation:none}}
+.boardzoom{will-change:transform}
+.boardscroll.zooming{overflow:hidden}

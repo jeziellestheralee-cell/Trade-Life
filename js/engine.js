@@ -78,6 +78,7 @@ export function rollForOrder(state, playerId, value) {
   if (o.rolls[playerId] != null) fail('This player has already rolled.');
   o.rolls[playerId] = value;
   note(s, `${name(s, playerId)} spun ${value} for the starting order.`);
+  s.orderLast = { id: s.seq, player: playerId, value };
 
   if (Object.keys(o.rolls).length < o.contenders.length) return s;
   const top = Math.max(...Object.values(o.rolls));
