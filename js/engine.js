@@ -378,6 +378,7 @@ export function judge(state, correct, rng = Math.random) {
   if (q.context === 'recovery') {
     p.recoveryUsed = true;
     if (correct) addLedger(s, p, RECOVERY.reward, 'Business Recovery');
+    if (q.offer) return endTurn(s);
     if (p.capital >= q.owed) {
       addLedger(s, p, -q.owed, q.reason);
       note(s, `${p.name} paid the outstanding ${fmt(q.owed)}.`);
@@ -445,6 +446,17 @@ function endTurn(s) {
   const alive = s.players.filter((p) => !p.bankrupt);
   if (s.players.length > 1 && alive.length === 1) return finish(s, `Every other company is bankrupt. ${alive[0].name} is the last surviving company.`);
   if (!alive.length) return finish(s, 'Every company is bankrupt.');
+  // Business Recovery Opportunity: offered as soon as a company's capital drops below
+  // RM3,000, once per game (Faris, 20 Dec 2026). Checked when the action that caused it ends.
+  const low = alive.find((p) => !p.recoveryUsed && p.capital < RECOVERY.threshold);
+  if (low) {
+    s.turnsThisRound -= 1; // the turn is not over yet; endTurn runs again after the question
+    const card = drawCard(s, RECOVERY.difficulty, 'Any');
+    s.pending = { kind: 'challenge', context: 'recovery', offer: true, player: low.id, card, revealed: false,
+      difficulty: RECOVERY.difficulty, topic: 'Any' };
+    note(s, `${low.name}'s capital is below ${fmt(RECOVERY.threshold)}. Business Recovery Opportunity with ${card}.`);
+    return s;
+  }
   if (!s.players.some(active)) return finish(s, 'All remaining players have finished.');
   // Find the next active player; passing the end of the order starts a new round.
   // A player with a missed turn (Port Congestion) is skipped once.

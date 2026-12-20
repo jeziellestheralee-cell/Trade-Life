@@ -416,3 +416,24 @@ test('open sea spaces do nothing; the wheel spins 1 to 10', () => {
   const vals = new Set(); for (let i = 0; i < 10; i++) vals.add(spinWheel(() => i / 10));
   assert.deepEqual([...vals].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
+
+test('recovery is offered as soon as capital drops below RM3,000, once per game', () => {
+  let g = at(started3(), 7);
+  g.players[0].capital = 4000;
+  g = move(g, 6, zero); // Analysis, wrong costs 2,000
+  g = judge(revealAnswer(g), false);
+  assert.equal(g.players[0].capital, 2000);
+  assert.equal(g.pending.context, 'recovery'); assert.equal(g.pending.offer, true);
+  assert.equal(g.pending.player, 'p1'); assert.equal(cardById(g.pending.card).difficulty, 'Analysis');
+  assert.equal(currentPlayer(g).id, 'p1');
+  const ok = judge(revealAnswer(g), true);
+  assert.equal(ok.players[0].capital, 4000); assert.equal(ok.players[0].recoveryUsed, true);
+  assert.equal(ok.pending, null); assert.equal(currentPlayer(ok).id, 'p2');
+  const no = judge(revealAnswer(g), false);
+  assert.equal(no.players[0].capital, 2000); assert.equal(no.players[0].recoveryUsed, true);
+  assert.equal(no.pending, null); assert.equal(currentPlayer(no).id, 'p2');
+  // used: dropping low again gives no second offer
+  let h = JSON.parse(JSON.stringify(no)); h.turn = h.order.indexOf('p1'); h.players[0].capital = 2500;
+  h = at(h, 7); h = move(h, 6, zero); h = judge(revealAnswer(h), false);
+  assert.notEqual(h.pending && h.pending.context, 'recovery');
+});

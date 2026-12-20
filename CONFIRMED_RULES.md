@@ -111,7 +111,7 @@ Twist spaces (stops 11, 16, 18 = board spaces 33, 48, 55), landing only: answer 
 ## 10. Distress and bankruptcy
 - Capital never goes below zero; penalties are paid in full.
 - Cannot afford a penalty → financial distress. One recovery per player per game: answer one Analysis question; correct +RM2,000; wrong gives nothing and no extra penalty. Then pay the outstanding penalty; if still unable, bankrupt and eliminated.
-- Players below RM3,000 are eligible for recovery if it is unused.
+- Business Recovery Opportunity (changed 20 Dec, Faris): offered as soon as a player's capital drops below RM3,000 (checked when the action that caused it ends), if unused. Answer one Analysis card: correct +RM2,000 emergency capital, wrong nothing. Once per game. A player who still cannot pay a penalty later, with recovery unused, gets it at that point instead.
 - Fairness rule: one wrong answer should not eliminate a player; bankruptcy comes from accumulated losses or a major unpaid penalty.
 - The last surviving player wins at once if all other players go bankrupt.
 

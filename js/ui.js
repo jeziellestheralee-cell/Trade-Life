@@ -414,7 +414,7 @@ function rulesHTML() {
       <li>${chip('Twist', '#140f2b', '#ffd36b')} Answer an Analysis question, then a twist card: everyone answers, or you challenge an opponent.</li>
     </ul></section>
     <section><h3>4. Running out of money</h3><ul>
-      <li>Can't pay a penalty? You get <b>one rescue</b> per game: answer an Analysis question, right gives ${rm(RECOVERY.reward)}.</li>
+      <li>Money drops below ${rm(RECOVERY.threshold)}? You get <b>one rescue</b> per game: answer an Analysis question, right gives ${rm(RECOVERY.reward)}.</li>
       <li>Still can't pay? You are <b>bankrupt</b> and out.</li>
       <li>If only one company is left, it wins.</li></ul></section>
     <section><h3>5. The end</h3><ul>
@@ -616,6 +616,7 @@ function cardBlock(cardId, revealed) {
 function stakes(q) {
   if (q.context === 'port') return [`+${rm(PORT.reward)}`, 'No money'];
   if (q.context === 'maintenance') return [`+${rm(MAINTENANCE_PAYOUT)}`, 'No money'];
+  if (q.context === 'recovery' && q.offer) return [`+${rm(RECOVERY.reward)} emergency capital`, 'No money'];
   if (q.context === 'recovery') return [`+${rm(RECOVERY.reward)}, then pay ${rm(q.owed)}`, `No money; ${rm(q.owed)} still owed`];
   if (q.context === 'event') return ['No penalty', `\u2212${rm(q.wrong)}${q.cargoDamage ? ' (Cargo Insurance cancels it)' : ''}`];
   const m = CHALLENGE_MONEY[q.difficulty];
@@ -653,7 +654,8 @@ function renderModal() {
     const sp = q.space ? BOARD[q.space - 1] : null;
     const title = q.context === 'port' ? 'Port Checkpoint' : q.context === 'maintenance' ? 'Vessel Maintenance: Ship Inspection' : q.context === 'recovery' ? 'Business Recovery Opportunity'
       : q.context === 'event' ? `${q.event} ${E.eventById(q.event).title}` : sp.type === 'twist' ? `${sp.label}: normal challenge` : sp.label;
-    const sub = q.context === 'recovery' ? `${p.name} is in financial distress and owes ${rm(q.owed)}. Answer this Analysis card to receive ${rm(RECOVERY.reward)}.`
+    const sub = q.context === 'recovery' && q.offer ? `${p.name}'s capital has dropped below ${rm(RECOVERY.threshold)}. Answer this Analysis card correctly to receive ${rm(RECOVERY.reward)} emergency capital. This opportunity is used once per game.`
+      : q.context === 'recovery' ? `${p.name} is in financial distress and owes ${rm(q.owed)}. Answer this Analysis card to receive ${rm(RECOVERY.reward)}.`
       : `${p.name}, read the question aloud and answer within 60 seconds.`;
     const key = q.card + ':' + g.seq;
     if (!app.cardClock || app.cardClock.key !== key) app.cardClock = { key, start: Date.now() };
