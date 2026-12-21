@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, rollForOrder, takeTurn, chooseBusiness, timeExpired, currentPlayer, standings, revealAnswer, judge, cardById, startTieBreak, revealTie, settleTie,
+import { newGame, rollForOrder, shuffleOrder, takeTurn, chooseBusiness, timeExpired, currentPlayer, standings, revealAnswer, judge, cardById, startTieBreak, revealTie, settleTie,
   resolveEvent, pickOpponent, judgeTwist, spinWheel } from '../js/engine.js';
 import { CARDS, POOLS } from '../js/cards.js';
 import { BOARD, EVENT_CARDS, STOP, GAPS } from '../js/content.js';
@@ -449,4 +449,14 @@ test('everyone finishes: ranked by capital, podium holds every finished player',
   assert.deepEqual(g.results.rows.map((r) => r.id), ['p4', 'p2', 'p3', 'p1']);
   assert.deepEqual(g.results.podium, ['p4', 'p2', 'p3', 'p1']);
   assert.equal(g.results.winner, 'p4');
+});
+
+test('one-tap random order: every player placed at once, game starts', () => {
+  let rng = (() => { let k = 0; const v = [0.1, 0.9, 0.5]; return () => v[k++ % v.length]; })();
+  const g = shuffleOrder(started3().phase === 'play' ? three() : three(), rng);
+  assert.equal(g.phase, 'play');
+  assert.deepEqual([...g.order].sort(), ['p1', 'p2', 'p3']);
+  assert.deepEqual(g.orderShuffle.order, g.order);
+  assert.equal(currentPlayer(g).id, g.order[0]);
+  assert.throws(() => shuffleOrder(g));
 });

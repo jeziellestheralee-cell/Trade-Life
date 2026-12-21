@@ -238,3 +238,14 @@ button.small{min-height:36px;padding:0 14px;font-size:14px}
 .gameover h2{font-family:"Baloo 2",sans-serif;font-size:64px;line-height:1;margin:0 0 8px;color:#e8453c}
 .gameover p{font-size:20px;margin:0 0 20px}
 @media(prefers-reduced-motion:reduce){.stage .block,.stage .who,.gameover .gobox{animation:none}.stage .money{animation:none;opacity:1}}
+
+/* one-tap random order (21 Dec 2026) */
+.oshufwrap{grid-column:1/-1;display:grid;place-items:center;margin-top:8px}
+.oshufwrap .big{font-size:22px;padding:16px 36px}
+.ocard.reveal{animation:dealin .45s ease-out both;animation-delay:calc(var(--i) * .28s)}
+.ocard.first{border:3px solid var(--gold);background:#1b3d6c}
+@keyframes dealin{from{opacity:0;transform:translateY(-30px) rotate(-6deg) scale(.8)}to{opacity:1;transform:none}}
+.ocard.shuf{animation:shuf .6s ease-in-out infinite;animation-delay:calc(var(--i) * -.13s);position:relative;z-index:1}
+.ocard.shuf .face{color:var(--soft)}
+@keyframes shuf{0%{transform:none}25%{transform:translate(var(--a),-18px) rotate(-7deg);z-index:3}50%{transform:translate(var(--b),12px) rotate(5deg)}75%{transform:translate(calc(var(--a) * -.6),-8px) rotate(-3deg)}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){.ocard.reveal,.ocard.shuf{animation:none}}

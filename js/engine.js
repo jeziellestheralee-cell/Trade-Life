@@ -3,8 +3,8 @@
 // engine can later run behind online rooms without being rewritten.
 
 import { RULES, BOARD, BUSINESS_OPTIONS, TOKENS, PORT, CHALLENGE_MONEY, MAINTENANCE_PAYOUT, RECOVERY,
-  EVENT_DRAW, EVENT_CARDS, TWIST_CARDS } from './content.js?v=20261221b';
-import { CARDS, POOLS } from './cards.js?v=20261221b';
+  EVENT_DRAW, EVENT_CARDS, TWIST_CARDS } from './content.js?v=20261221c';
+import { CARDS, POOLS } from './cards.js?v=20261221c';
 
 const clone = (s) => JSON.parse(JSON.stringify(s));
 const fmt = (n) => 'RM' + Math.abs(n).toLocaleString('en-MY');
@@ -94,6 +94,19 @@ export function rollForOrder(state, playerId, value) {
   s.orderRoll.starter = tied[0];
   s.phase = 'play';
   note(s, `${name(s, tied[0])} goes first.`);
+  return s;
+}
+
+// One-tap random order (Faris, 21 Dec 2026): every player is placed in a random order at once.
+export function shuffleOrder(state, rng = Math.random) {
+  const s = clone(state);
+  if (s.phase !== 'order') fail('The starting order is already decided.');
+  const order = [...s.seating];
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  s.order = order;
+  s.phase = 'play';
+  note(s, `Starting order: ${order.map((id, i) => `${i + 1}. ${name(s, id)}`).join(', ')}.`);
+  s.orderShuffle = { id: s.seq, order };
   return s;
 }
 

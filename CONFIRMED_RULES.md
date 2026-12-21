@@ -53,10 +53,10 @@ Twist spaces (stops 11, 16, 18 = board spaces 33, 48, 55), landing only: answer 
 
 ## 2. Setup
 - 2–6 players; each enters a name and picks a unique token; RM10,000 each.
-- Roll for starting order; if players tie for the highest roll, only they roll again. Turns follow the established order.
+- Starting order (changed 21 Dec 2026, Faris): one tap on "Decide the order" shuffles all players into a random order (shuffling animation, then 1st to 6th shown). Turns follow that order. (Was: spin for order, ties re-spin.)
 
 ## 3. Spinning wheel and movement
-- A spinning wheel numbered 1 to 10 with a Spin button replaces the die (19 Dec 2026), also for the starting order. Complete the action of the space landed on; Open Sea does nothing.
+- A spinning wheel numbered 1 to 10 with a Spin button replaces the die (19 Dec 2026). Complete the action of the space landed on; Open Sea does nothing.
 - No exact spin needed for FINISH; spins past 70 stop at 70. FINISH pays RM3,000 once. Finished players take no normal turns.
 - Moving back because of an Event Card does not activate the new space.
 

@@ -1,9 +1,9 @@
 // Trade Life screens. All rules live in engine.js; this file only draws and calls it.
-import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT, TWIST_CARDS, EVENT_DRAW } from './content.js?v=20261221b';
-import { REFERENCE_CASES, CARD_STATUS } from './cards.js?v=20261221b';
-import * as E from './engine.js?v=20261221b';
-import * as N from './net.js?v=20261221b';
-import { layout, VIEW } from './route.js?v=20261221b';
+import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT, TWIST_CARDS, EVENT_DRAW } from './content.js?v=20261221c';
+import { REFERENCE_CASES, CARD_STATUS } from './cards.js?v=20261221c';
+import * as E from './engine.js?v=20261221c';
+import * as N from './net.js?v=20261221c';
+import { layout, VIEW } from './route.js?v=20261221c';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -492,23 +492,38 @@ function renderSetup() {
 }
 
 // order
+const SHUFFLE_MIX_MS = 1800; // cards shuffling
+const SHUFFLE_MS = 2600; // order reveal before the board opens
 function renderOrder() {
-  const g = app.game, o = g.orderRoll;
-  if (!$('orderWheel').firstChild) { $('orderWheel').innerHTML = wheelSVG('wheelRot2'); setWheel(false, 'wheelRot2', app.orderRot); }
-  const ol = g.orderLast;
-  if (ol && ol.id !== app.orderSpun) { app.orderSpun = ol.id; startAnim('order', ol); }
-  const busy = animating() && anim.kind === 'order';
-  const hideVal = (pid) => busy && anim.r.player === pid;
-  $('orderLead').textContent = o.tieRound
-    ? `Tie for the highest number. Only ${o.contenders.map((id) => g.players.find((p) => p.id === id).name).join(' and ')} spin again.`
-    : 'Each player spins the wheel. The highest number goes first, then play follows the order players were entered.';
-  $('ocards').innerHTML = g.players.map((p) => {
-    const inRound = o.contenders.includes(p.id), v = o.rolls[p.id];
-    return `<div class="ocard ${inRound ? '' : 'out'}">${shipIcon(p.token, 56)}<b>${esc(p.name)}${isClient() && app.me.pid === p.id ? ' <span class="mine">(you)</span>' : ''}</b>
-      <div class="face">${v != null && !hideVal(p.id) ? v : hideVal(p.id) ? '\u2026' : inRound ? '?' : '\u2013'}</div>
-      ${inRound && v == null && mine(p.id) ? `<button class="gold" data-oroll="${p.id}" ${busy ? 'disabled' : ''}>${isHost() ? 'Spin for them' : 'Spin'}</button>` : `<span class="msg">${inRound && v == null ? 'Waiting to spin' : inRound ? 'Spun' : 'Waiting'}</span>`}
-    </div>`;
-  }).join('');
+  const g = app.game, sh = g.orderShuffle;
+  const ord = (k) => ['1st', '2nd', '3rd', '4th', '5th', '6th'][k];
+  if (g.phase === 'order' || !sh) {
+    // One-tap random order (Faris, 21 Dec 2026)
+    const can = !isClient();
+    $('orderLead').textContent = can ? 'Tap the button to put every player in a random order. 1st goes first.' : 'Waiting for the Game Master to decide the order.';
+    $('ocards').innerHTML = g.players.map((p) => `<div class="ocard">${shipIcon(p.token, 56)}<b>${esc(p.name)}${isClient() && app.me.pid === p.id ? ' <span class="mine">(you)</span>' : ''}</b><div class="face">?</div></div>`).join('')
+      + (can ? `<div class="oshufwrap"><button class="gold big" id="shuffleBtn">Decide the order</button></div>` : '');
+    return;
+  }
+  if (sh.id !== app.orderShuffled) {
+    // Shuffle first (cards fly around face down), then deal them out in the new order.
+    app.orderShuffled = sh.id;
+    const r = reduceMotion(), mix = r ? 0 : SHUFFLE_MIX_MS;
+    app.shuffleUntil = Date.now() + mix;
+    anim = { kind: 'shuffle', t0: Date.now(), end: Date.now() + mix + (r ? 900 : SHUFFLE_MS) };
+    if (mix) { for (let k = 0; k < mix / 110; k++) setTimeout(() => play('tick'), k * 110); setTimeout(() => { if (app.screen === 'order') renderOrder(); }, mix); }
+    sh.order.forEach((_, i) => setTimeout(() => play('pop'), mix + 250 + i * (r ? 0 : 280)));
+  }
+  if (Date.now() < (app.shuffleUntil || 0)) {
+    $('orderLead').textContent = 'Shuffling\u2026';
+    $('ocards').innerHTML = g.players.map((p, i) => {
+      const a = ((i * 137) % 5 - 2) * 50, b = ((i * 89) % 3 - 1) * 70;
+      return `<div class="ocard shuf" style="--a:${a}px;--b:${b}px;--i:${i}">${shipIcon(p.token, 56)}<b>${esc(p.name)}</b><div class="face">?</div></div>`; }).join('');
+    return;
+  }
+  $('orderLead').textContent = 'The order is set. 1st sails first!';
+  $('ocards').innerHTML = sh.order.map((id, i) => { const p = g.players.find((x) => x.id === id);
+    return `<div class="ocard reveal${i === 0 ? ' first' : ''}" style="--i:${i}">${shipIcon(p.token, 56)}<b>${esc(p.name)}${isClient() && app.me.pid === p.id ? ' <span class="mine">(you)</span>' : ''}</b><div class="face">${ord(i)}</div></div>`; }).join('');
 }
 
 // play
@@ -817,12 +832,13 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'toOrder') {
     try {
       app.game = E.newGame(app.setup.players, { timeLimit: app.setup.time });
-      app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; app.moneySeen = null; anim = null;
+      app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; app.orderShuffled = null; app.moneySeen = null; anim = null;
       $('setupErr').textContent = '';
       show('order');
     } catch (e) { if (e instanceof E.RuleError) $('setupErr').textContent = e.message; else throw e; }
   }
   else if (t.dataset.oroll && !animating()) act((g) => E.rollForOrder(g, t.dataset.oroll, E.spinWheel()));
+  else if (t.id === 'shuffleBtn' && app.game?.phase === 'order') act((g) => E.shuffleOrder(g));
   else if (t.id === 'rollBtn') {
     if (animating()) return;
     act((g) => E.takeTurn(g, E.spinWheel()));
@@ -977,7 +993,7 @@ function startOnlineGame() {
     app.game = E.newGame(room.lobby.map((e) => ({ name: e.name, token: e.token })), { timeLimit: room.time });
   } catch (e) { if (e instanceof E.RuleError) { $('lobbyErr').textContent = e.message; return; } throw e; }
   room.seats = Object.fromEntries(room.lobby.map((e, i) => [e.cid, 'p' + (i + 1)]));
-  app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; app.moneySeen = null; anim = null; $('lobbyErr').textContent = '';
+  app.clock = null; app.focus = null; app.spun = null; app.orderSpun = null; app.orderShuffled = null; app.moneySeen = null; anim = null; $('lobbyErr').textContent = '';
   show('order');
   broadcastState();
 }
