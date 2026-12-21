@@ -22,9 +22,9 @@ const started3 = () => rollForOrder(rollForOrder(rollForOrder(three(), 'p1', 6),
 const started = (g = two()) => rollForOrder(rollForOrder(g, 'p1', 6), 'p2', 2);
 
 test('board has 30 spaces with confirmed spaces in place', () => {
-  assert.equal(BOARD.length, 100);
-  assert.equal(GAPS.length, 29); assert.ok(GAPS.every((d) => d >= 2 && d <= 5));
-  assert.equal(STOP[30], 100);
+  assert.equal(BOARD.length, 70);
+  assert.equal(GAPS.length, 29); assert.ok(GAPS.every((d) => d >= 1 && d <= 3));
+  assert.equal(STOP[30], 70);
   const stops = BOARD.filter((b) => b.type !== 'sea');
   assert.equal(stops.length, 30); assert.deepEqual(stops.map((b) => b.n), STOP.slice(1));
   const B = (k) => BOARD[STOP[k] - 1];
@@ -33,7 +33,7 @@ test('board has 30 spaces with confirmed spaces in place', () => {
   assert.equal(B(5).difficulty, 'Recall'); assert.equal(B(5).topic, 'Implied Duties');
   assert.equal(B(24).type, 'legal'); assert.equal(B(29).type, 'prep');
   assert.deepEqual(BOARD.filter((b) => b.type === 'event').map((b) => b.stop), [6, 12, 17, 21, 25]);
-  assert.equal(BOARD[99].type, 'finish');
+  assert.equal(BOARD[69].type, 'finish');
   for (const n of [3, 14]) assert.equal(B(n).type, 'business');
   for (const n of [9, 23]) assert.equal(B(n).type, 'port');
   assert.equal(B(11).twist, 'landmark');
@@ -93,14 +93,14 @@ test('business opportunity: pay and track, turn waits for a choice', () => {
   assert.equal(g.players[1].maintenance, 1);
 });
 
-test('FINISH: stop at 100, RM3,000 once, no more turns, game ends when all finish', () => {
+test('FINISH: stop at 70, RM3,000 once, no more turns, game ends when all finish', () => {
   let g = started();
-  g.players[0].pos = 95; g.players[1].pos = 92;
-  g = takeTurn(g, 10); // p1 overshoots -> 100
-  assert.equal(g.players[0].pos, 100);
+  g.players[0].pos = 65; g.players[1].pos = 65;
+  g = takeTurn(g, 10); // p1 overshoots -> 70
+  assert.equal(g.players[0].pos, 70);
   assert.equal(g.players[0].capital, 13000);
   assert.equal(currentPlayer(g).id, 'p2');
-  g = takeTurn(g, 3); // p2 to 95 (preparation)
+  g = takeTurn(g, 3); // p2 to 68 (preparation)
   assert.equal(currentPlayer(g).id, 'p2'); // p1 skipped
   g = takeTurn(g, 5);
   assert.equal(g.phase, 'over');
@@ -231,9 +231,8 @@ test('distress after recovery is used means bankruptcy', () => {
 });
 
 test('tie-breaker: Game Master names the winner after an Analysis card', () => {
-  let g = started();
-  g.players[0].pos = 95; g.players[1].pos = 95;
-  g = takeTurn(g, 10); g = takeTurn(g, 10);
+  let g = timeExpired(started()); // time up, nobody finished, equal capital
+  assert.equal(g.endKind, 'time');
   assert.deepEqual(g.results.tieBreak, ['p1', 'p2']);
   g = startTieBreak(g, zero);
   assert.equal(cardById(g.tieCard).difficulty, 'Analysis');
@@ -281,7 +280,7 @@ test('E01 Storm: pay RM1,000 or move back 2 spaces without activating the new sp
   const pay = resolveEvent(g, 'pay');
   assert.equal(pay.players[0].capital, 9000); assert.equal(currentPlayer(pay).id, 'p2');
   const back = resolveEvent(g, 'back');
-  assert.equal(back.players[0].pos, STOP[6] - 2); assert.equal(BOARD[STOP[6] - 3].type, 'sea'); assert.equal(back.players[0].capital, 10000);
+  assert.equal(back.players[0].pos, STOP[6] - 2); assert.equal(back.players[0].capital, 10000);
   assert.equal(back.pending, null); assert.equal(currentPlayer(back).id, 'p2');
 });
 
@@ -436,4 +435,18 @@ test('recovery is offered as soon as capital drops below RM3,000, once per game'
   let h = JSON.parse(JSON.stringify(no)); h.turn = h.order.indexOf('p1'); h.players[0].capital = 2500;
   h = at(h, 7); h = move(h, 6, zero); h = judge(revealAnswer(h), false);
   assert.notEqual(h.pending && h.pending.context, 'recovery');
+});
+
+test('everyone finishes: ranked by capital, podium holds every finished player', () => {
+  let g = newGame(['A', 'B', 'C', 'D'].map((n, i) => ({ name: n, token: ['container', 'tanker', 'bulk', 'reefer'][i] })));
+  g = rollForOrder(rollForOrder(rollForOrder(rollForOrder(g, 'p1', 9), 'p2', 7), 'p3', 5), 'p4', 3);
+  g.players.forEach((p) => { p.pos = 69; });
+  g.players[3].capital = 50000; g.players[1].capital = 20000; g.players[0].capital = 5000;
+  g = takeTurn(g, 4); g = takeTurn(g, 4); g = takeTurn(g, 4);
+  assert.equal(g.phase, 'play');
+  g = takeTurn(g, 4);
+  assert.equal(g.phase, 'over'); assert.equal(g.endKind, 'finished');
+  assert.deepEqual(g.results.rows.map((r) => r.id), ['p4', 'p2', 'p3', 'p1']);
+  assert.deepEqual(g.results.podium, ['p4', 'p2', 'p3', 'p1']);
+  assert.equal(g.results.winner, 'p4');
 });

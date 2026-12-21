@@ -5,44 +5,44 @@ Sources of truth: the group design document "GROUP 4 – GAME OF LIFE" and the "
 Answers to the review questions: answers are checked by a Game Master (option a); players play online, each on their own device (option b); used cards are reshuffled when a deck runs out.
 
 ## 1. Board
-- Name: Trade Life. 100 spaces including START (1) and FINISH (100) (changed 19 Dec 2026, was 30).
-- The 28 activity spaces keep their confirmed order and sit 2 to 5 spaces apart; every space between them is plain Open Sea (nothing happens). The layout is the same every game (decided 19 Dec). Gaps are set in js/content.js (GAPS).
+- Name: Trade Life. 70 spaces including START (1) and FINISH (70) (changed 21 Dec 2026; was 100 from 19 Dec, originally 30).
+- The 28 activity spaces keep their confirmed order and sit 1 to 3 spaces apart (21 Dec); every space between them is plain Open Sea (nothing happens). The layout is the same every game (decided 19 Dec). Gaps are set in js/content.js (GAPS).
 - A winding, one-direction path like the original Game of Life, not a Monopoly square. No branches.
 - Colours: navy blue, ocean blue, gold, white. Original maritime artwork (ships, ports, containers, routes). Should look like a board game, not a dashboard.
 
-## Board table (final, 19 Dec 2026)
+## Board table (updated 21 Dec 2026, 70 spaces)
 | Board space | Stop | Name | Type | Difficulty | Topic |
 |---:|---:|---|---|---|---|
 | 1 | 1 | START | Start | — | — |
 | 4 | 2 | Charter Party | Challenge | Recall | Charter Party |
-| 9 | 3 | Business Opportunity | Business Opportunity | — | — |
-| 13 | 4 | Shipping Challenge | Challenge | Application | Any |
-| 16 | 5 | Ship Inspection | Challenge | Recall | Implied Duties |
-| 19 | 6 | Port Congestion | Event | — | — |
-| 21 | 7 | Charter Party | Challenge | Application | Charter Party |
-| 23 | 8 | Legal Duty | Challenge | Application | Implied Duties |
-| 25 | 9 | Port Checkpoint | Port Checkpoint | Recall | Any |
-| 28 | 10 | Limitation Clause | Challenge | Recall | Limitation Clause |
-| 33 | 11 | Landmark Ruling | Challenge, then Twist Card | Analysis | Any |
-| 36 | 12 | Storm | Event | — | — |
-| 39 | 13 | Legal Duty | Challenge | Analysis | Implied Duties |
-| 41 | 14 | Business Opportunity | Business Opportunity | — | — |
-| 45 | 15 | Cargo Inspection | Challenge | Application | Implied Duties |
-| 48 | 16 | Cargo Claim | Challenge, then Twist Card | Analysis | Limitation Clause |
-| 52 | 17 | Cargo Damage | Event | — | — |
-| 55 | 18 | Charter Party Dispute | Challenge, then Twist Card | Analysis | Charter Party |
-| 59 | 19 | Shipping Challenge | Challenge | Recall | Any |
-| 63 | 20 | Limitation Clause | Challenge | Application | Limitation Clause |
-| 68 | 21 | Shipping Risk | Event | — | — |
-| 71 | 22 | Legal Duty | Challenge | Recall | Implied Duties |
-| 73 | 23 | Port Checkpoint | Port Checkpoint | Recall | Any |
-| 77 | 24 | Legal Dispute | Legal Dispute | Analysis | Any |
-| 82 | 25 | Payment Dispute | Event | — | — |
-| 87 | 26 | Limitation Clause | Challenge | Analysis | Limitation Clause |
-| 90 | 27 | Final Shipping Challenge | Challenge | Application | Any |
-| 93 | 28 | Final Legal Inspection | Challenge | Analysis | Any |
-| 95 | 29 | Final Delivery Preparation | Preparation (no question, no money) | — | — |
-| 100 | 30 | FINISH | Finish (+RM3,000 once) | — | — |
+| 7 | 3 | Business Opportunity | Business Opportunity | — | — |
+| 8 | 4 | Shipping Challenge | Challenge | Application | Any |
+| 11 | 5 | Ship Inspection | Challenge | Recall | Implied Duties |
+| 13 | 6 | Port Congestion | Event | — | — |
+| 16 | 7 | Charter Party | Challenge | Application | Charter Party |
+| 18 | 8 | Legal Duty | Challenge | Application | Implied Duties |
+| 19 | 9 | Port Checkpoint | Port Checkpoint | Recall | Any |
+| 22 | 10 | Limitation Clause | Challenge | Recall | Limitation Clause |
+| 24 | 11 | Landmark Ruling | Challenge, then Twist Card | Analysis | Any |
+| 27 | 12 | Storm | Event | — | — |
+| 30 | 13 | Legal Duty | Challenge | Analysis | Implied Duties |
+| 31 | 14 | Business Opportunity | Business Opportunity | — | — |
+| 34 | 15 | Cargo Inspection | Challenge | Application | Implied Duties |
+| 37 | 16 | Cargo Claim | Challenge, then Twist Card | Analysis | Limitation Clause |
+| 39 | 17 | Cargo Damage | Event | — | — |
+| 42 | 18 | Charter Party Dispute | Challenge, then Twist Card | Analysis | Charter Party |
+| 43 | 19 | Shipping Challenge | Challenge | Recall | Any |
+| 46 | 20 | Limitation Clause | Challenge | Application | Limitation Clause |
+| 48 | 21 | Shipping Risk | Event | — | — |
+| 51 | 22 | Legal Duty | Challenge | Recall | Implied Duties |
+| 53 | 23 | Port Checkpoint | Port Checkpoint | Recall | Any |
+| 56 | 24 | Legal Dispute | Legal Dispute | Analysis | Any |
+| 58 | 25 | Payment Dispute | Event | — | — |
+| 61 | 26 | Limitation Clause | Challenge | Analysis | Limitation Clause |
+| 62 | 27 | Final Shipping Challenge | Challenge | Application | Any |
+| 65 | 28 | Final Legal Inspection | Challenge | Analysis | Any |
+| 68 | 29 | Final Delivery Preparation | Preparation (no question, no money) | — | — |
+| 70 | 30 | FINISH | Finish (+RM3,000 once) | — | — |
 
 Twist spaces (stops 11, 16, 18 = board spaces 33, 48, 55), landing only: answer the normal Analysis question, Game Master judges, apply the normal Analysis money, then activate the Twist Card and resolve it under its own rules (judged separately), then end the turn. Passing does nothing. Each Twist Card activates at most once per turn. Editable in js/content.js.
 
@@ -57,7 +57,7 @@ Twist spaces (stops 11, 16, 18 = board spaces 33, 48, 55), landing only: answer 
 
 ## 3. Spinning wheel and movement
 - A spinning wheel numbered 1 to 10 with a Spin button replaces the die (19 Dec 2026), also for the starting order. Complete the action of the space landed on; Open Sea does nothing.
-- No exact spin needed for FINISH; spins past 100 stop at 100. FINISH pays RM3,000 once. Finished players take no normal turns.
+- No exact spin needed for FINISH; spins past 70 stop at 70. FINISH pays RM3,000 once. Finished players take no normal turns.
 - Moving back because of an Event Card does not activate the new space.
 
 ## 4. Challenge cards
@@ -116,7 +116,8 @@ Twist spaces (stops 11, 16, 18 = board spaces 33, 48, 55), landing only: answer 
 - The last surviving player wins at once if all other players go bankrupt.
 
 ## 11. Winning
-- Ends when all remaining players have finished, or at the time limit (recommended 30–45 minutes). At the time limit, finish the current round so everyone has equal turns.
+- Ends when all remaining players have finished, or at the time limit (options 20, 25, 30, 35, 40, 45 minutes; 20 and 25 added 21 Dec). At the time limit, finish the current round so everyone has equal turns, then a GAME OVER! pop-up shows before the results.
+- When everyone reaches FINISH (21 Dec, Faris): a podium for the number of players (2 to 6), ranked by capital as in the rules (Faris confirmed), 1st in the middle and highest; each player's final money is revealed one at a time, last place first. A tie for 1st is settled first by the Analysis tie-breaker.
 - Bankrupt players cannot win. Finished players rank above unfinished; among finished, highest capital wins. If nobody finished, highest capital wins. Ties: an Analysis question tie-breaker.
 
 ## 12. Build stages

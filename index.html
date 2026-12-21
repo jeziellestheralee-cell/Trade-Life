@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade Life</title>
-<meta name="claude:search" content="Trade Life: The Shipping Journey is a browser board game about running a shipping company. Two to six players set up companies on one screen or join a Game Master's room from their own phones with a code, spin a numbered wheel and sail tokens along a winding 100-space sea route, answer shipping-law challenge cards judged by a Game Master, choose business opportunities and track their capital in ringgit. It looks like a classic life-path board game drawn as a navy and gold nautical chart.">
+<meta name="claude:search" content="Trade Life: The Shipping Journey is a browser board game about running a shipping company. Two to six players set up companies on one screen or join a Game Master's room from their own phones with a code, spin a numbered wheel and sail tokens along a winding 70-space sea route, answer shipping-law challenge cards judged by a Game Master, choose business opportunities and track their capital in ringgit. It looks like a classic life-path board game drawn as a navy and gold nautical chart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -32,8 +32,8 @@
   <div class="wrap facts">
     <div><b>2–6</b><span>players, one company each</span></div>
     <div><b>RM10,000</b><span>starting capital</span></div>
-    <div><b>100</b><span>spaces from START to FINISH</span></div>
-    <div><b>30–45</b><span>minutes a game</span></div>
+    <div><b>70</b><span>spaces from START to FINISH</span></div>
+    <div><b>20–45</b><span>minutes a game</span></div>
   </div>
 </section>
 
@@ -139,6 +139,7 @@
     <h2 id="overTitle">Voyage complete</h2>
     <p class="lead" id="overReason"></p>
     <div id="tieNote" class="note hidden"></div>
+    <div class="stage hidden" id="stage"></div>
     <ol class="podium" id="podium"></ol>
     <div class="cta">
       <button id="againBtn" class="gold">Play again with the same companies</button>
@@ -149,6 +150,7 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="rules hidden" id="rules" role="dialog" aria-modal="true" aria-labelledby="rulesTitle"><div class="rbox" id="rulesBox"></div></div>
+<div class="gameover hidden" id="gameOver" role="dialog" aria-modal="true"></div>
 <div class="pop hidden" id="pop" role="status" aria-live="assertive"></div>
 <button class="soundbtn" id="soundBtn" aria-pressed="true">Sound on</button>
 <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">

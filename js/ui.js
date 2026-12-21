@@ -117,10 +117,10 @@ const ART = {
 };
 const CYCLE = ['island', 'ship', 'anchor', 'lifering', 'island', 'buoy'];
 // Spaces left without a picture, so the board isn't cluttered (Faris, 19 Dec 2026):
-// none between spaces 33 and 50; scales at 55 and in open water lower down, anchors at 21, 63 and 87.
-const NO_DECOR = [33, 39, 45, 48, 93];
+// listed by stop (activity space order), so it still holds when the board length changes.
+const NO_DECOR = [11, 13, 15, 16, 28];
 function decorFor(s, i) {
-  if (NO_DECOR.includes(s.n)) return null;
+  if (NO_DECOR.includes(s.stop)) return null;
   return { port: 'ship', event: 'storm', twist: 'scales', legal: 'gavel', business: 'crates', prep: 'buoy', start: 'lighthouse' }[s.type]
     || (s.type === 'challenge' ? CYCLE[i % CYCLE.length] : null);
 }
@@ -540,7 +540,7 @@ function renderPlay() {
   const spin = animating() && anim.kind === 'move' && last;
   $('board').innerHTML = boardSVG(g);
   renderChips();
-  const p = spin ? g.players.find((x) => x.id === last.player) : E.currentPlayer(g) || g.players.find((x) => x.id === last.player);
+  const p = spin ? g.players.find((x) => x.id === last.player) : E.currentPlayer(g) || (last && g.players.find((x) => x.id === last.player)) || g.players[0];
   const whose = isClient() ? (mine(p.id) ? 'Your turn' : `${esc(p.name)}\u2019s turn`) : 'Your turn';
   $('turnHead').innerHTML = `<div class="who">${shipIcon(p.token, 52)}<div><b>${esc(p.name)}</b><span>${whose} · space ${shownPos(p)} of ${RULES.boardSize}</span></div></div>`;
   const btn = $('rollBtn');
@@ -727,6 +727,38 @@ function renderOver() {
         : `<button class="gold" id="tieReveal">Game Master: reveal the answer</button>`)
       : `<button class="gold" id="tieStart">Draw the tie-breaker card</button>`}`;
   }
+  // Podium (Faris, 21 Dec 2026): when everyone reached FINISH, every finished player stands on
+  // a podium built for the number of players, 1st in the middle and highest, then 2nd, 3rd...
+  // alternating outwards. Money is revealed one player at a time, last place first.
+  const pod = g.endKind === 'finished' && !r.tieBreak ? (r.podium || []) : [];
+  const stage = $('stage');
+  stage.classList.toggle('hidden', !pod.length);
+  if (pod.length) {
+    const n = pod.length;
+    const layoutOrder = []; // places left to right, e.g. 6 players: 6 4 2 1 3 5
+    for (let k = n; k >= 1; k--) if (k % 2 === 0) layoutOrder.push(k);
+    for (let k = 1; k <= n; k++) if (k % 2 === 1) layoutOrder.push(k);
+    const ord = (k) => ['1st', '2nd', '3rd', '4th', '5th', '6th'][k - 1];
+    const key = `${g.seq}:${pod.join(',')}`;
+    const fresh = app.podiumSeen !== key; app.podiumSeen = key;
+    stage.style.setProperty('--cols', n);
+    stage.innerHTML = layoutOrder.map((k) => {
+      const x = r.rows.find((y) => y.id === pod[k - 1]);
+      const h = Math.round(200 - (k - 1) * (140 / Math.max(1, n - 1)));
+      const delay = fresh ? (n - k) * 1.1 + 0.4 : 0; // last place first, 1st place last
+      return `<div class="step p${k}" style="--h:${h}px;--d:${delay}s"><div class="who">${shipIcon(x.token, k === 1 ? 84 : 60)}<b>${esc(x.name)}</b>
+        <span class="money">${rm(x.capital)}</span></div><div class="block"><span>${ord(k)}</span></div></div>`;
+    }).join('');
+    if (fresh) pod.forEach((_, i) => setTimeout(() => play(i === n - 1 ? 'coin' : 'pop'), ((i) * 1.1 + 0.4) * 1000 + 600));
+  }
+  // Time limit reached: a GAME OVER pop-up first, once per game.
+  const go = $('gameOver');
+  const key = g.endKind === 'time' ? `${g.seq}:${g.endReason}` : null;
+  if (key && app.gameOverSeen !== key) {
+    go.innerHTML = `<div class="gobox"><h2>GAME OVER!</h2><p>Time is up.</p><button class="gold" id="goOk">See the results</button></div>`;
+    go.classList.remove('hidden');
+    play('lose');
+  } else go.classList.add('hidden');
   $('podium').innerHTML = r.rows.map((x, i) => `<li class="${x.id === r.winner ? 'win' : ''}"><span class="rk">${i + 1}</span>${shipIcon(x.token, 44)}
     <div><b>${esc(x.name)}</b><span class="st">${x.bankrupt ? 'Bankrupt' : x.finished ? 'Reached FINISH' : `Did not finish · space ${x.pos}`}</span></div><span class="cap">${rm(x.capital)}</span></li>`).join('');
 }
@@ -770,6 +802,7 @@ document.addEventListener('click', (ev) => {
   else if (t.id === 'closeRoom') { endOnline(); app.mode = 'local'; app.room = null; app.game = null; show('home'); }
   else if (t.classList.contains('rulesBtn')) openRules();
   else if (t.id === 'rulesClose' || t.id === 'rulesOk') closeRules();
+  else if (t.id === 'goOk') { app.gameOverSeen = `${app.game.seq}:${app.game.endReason}`; $('gameOver').classList.add('hidden'); save(); }
   else if (t.id === 'soundBtn') { app.sound = app.sound === false; renderSoundBtn(); save(); if (app.sound) play('pop'); }
   else if (t.id === 'resumeBtn') show(app.game.phase === 'order' ? 'order' : 'play');
   else if (t.id === 'backHome' || t.id === 'homeBtn') show('home');

@@ -6,10 +6,11 @@ export const RULES = {
   minPlayers: 2,
   maxPlayers: 6,
   startCapital: 10000,     // RM, every player
-  boardSize: 100,          // spaces, START (1) to FINISH (100)
+  boardSize: 70,           // spaces, START (1) to FINISH (70) (Faris, 21 Dec 2026)
   finishReward: 3000,      // RM, paid once on reaching FINISH
   spinMax: 10,             // spinning wheel numbered 1 to 10
-  timeLimits: [30, 35, 40, 45], // minutes; recommended 30–45
+  timeLimits: [20, 25, 30, 35, 40, 45], // minutes (20 and 25 added 21 Dec 2026)
+  podiumBy: 'capital', // finished players ranked by capital (Faris confirmed 21 Dec 2026); 'finishOrder' would rank by arrival
 };
 
 // Business Opportunity options
@@ -50,8 +51,8 @@ export const MAINTENANCE_PAYOUT = 2000; // Vessel Maintenance: paid for a correc
 export const RECOVERY = { threshold: 3000, reward: 2000, difficulty: 'Analysis' };
 
 // The route: START, then the 28 activity spaces in the order Faris confirmed on 19 Dec 2026
-// (numbered 2 to 29 below), then FINISH. On the 100-space board (19 Dec 2026) the activity
-// spaces sit 2 to 5 spaces apart; every space in between is plain open sea (nothing happens).
+// (numbered 2 to 29 below), then FINISH. On the 70-space board (21 Dec 2026) the activity
+// spaces sit 1 to 3 spaces apart; every space in between is plain open sea (nothing happens).
 // Twist spaces: the player answers the normal Analysis challenge first,
 // then the Twist Card activates. Landing only; passing does nothing.
 const ch = (label, difficulty, topic, extra = {}) => ({ type: 'challenge', label, difficulty, topic, ...extra });
@@ -89,8 +90,9 @@ const SPACES_BY_STOP = {
   30: { type: 'finish', label: 'FINISH' },
 };
 
-// Distance from each stop to the next (29 gaps, each 2 to 5, adding up to 99).
-export const GAPS = [3, 5, 4, 3, 3, 2, 2, 2, 3, 5, 3, 3, 2, 4, 3, 4, 3, 4, 4, 5, 3, 2, 4, 5, 5, 3, 3, 2, 5];
+// Distance from each stop to the next (29 gaps, each 1 to 3, adding up to 69).
+// 21 Dec 2026 (Faris): 70 spaces, activity spaces 1 to 3 apart, fixed layout.
+export const GAPS = [3, 3, 1, 3, 2, 3, 2, 1, 3, 2, 3, 3, 1, 3, 3, 2, 3, 1, 3, 2, 3, 2, 3, 2, 3, 1, 3, 3, 2];
 
 // STOP[k] is the board space of stop k (k = 1 START ... 30 FINISH).
 export const STOP = [null, 1];

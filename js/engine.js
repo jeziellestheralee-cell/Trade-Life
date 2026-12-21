@@ -122,6 +122,7 @@ function landOn(s, p, rng) {
     case 'finish':
       if (!p.finished) {
         p.finished = true;
+        p.finishOrder = s.players.filter((x) => x.finished).length; // 1 = first to reach FINISH
         addLedger(s, p, RULES.finishReward, 'Reached FINISH');
         note(s, `${p.name} reached FINISH and received ${fmt(RULES.finishReward)}.`);
       }
@@ -444,8 +445,8 @@ function endTurn(s) {
   s.twistDue = null;
   s.turnsThisRound += 1;
   const alive = s.players.filter((p) => !p.bankrupt);
-  if (s.players.length > 1 && alive.length === 1) return finish(s, `Every other company is bankrupt. ${alive[0].name} is the last surviving company.`);
-  if (!alive.length) return finish(s, 'Every company is bankrupt.');
+  if (s.players.length > 1 && alive.length === 1) return finish(s, `Every other company is bankrupt. ${alive[0].name} is the last surviving company.`, 'bankrupt');
+  if (!alive.length) return finish(s, 'Every company is bankrupt.', 'bankrupt');
   // Business Recovery Opportunity: offered as soon as a company's capital drops below
   // RM3,000, once per game (Faris, 20 Dec 2026). Checked when the action that caused it ends.
   const low = alive.find((p) => !p.recoveryUsed && p.capital < RECOVERY.threshold);
@@ -457,7 +458,7 @@ function endTurn(s) {
     note(s, `${low.name}'s capital is below ${fmt(RECOVERY.threshold)}. Business Recovery Opportunity with ${card}.`);
     return s;
   }
-  if (!s.players.some(active)) return finish(s, 'All remaining players have finished.');
+  if (!s.players.some(active)) return finish(s, 'All remaining players have finished.', 'finished');
   // Find the next active player; passing the end of the order starts a new round.
   // A player with a missed turn (Port Congestion) is skipped once.
   let i = s.turn;
@@ -465,7 +466,7 @@ function endTurn(s) {
     i += 1;
     if (i >= s.order.length) {
       i = 0;
-      if (s.timeUp) return finish(s, 'Time is up and the final round is complete.');
+      if (s.timeUp) return finish(s, 'Time is up and the final round is complete.', 'time');
       s.round += 1;
       s.turnsThisRound = 0;
     }
@@ -484,7 +485,7 @@ export function timeExpired(state) {
   if (s.phase !== 'play' || s.timeUp) return s;
   s.timeUp = true;
   note(s, 'Time is up. The current round will be completed so everyone has the same number of turns.');
-  if (s.turnsThisRound === 0 && !s.pending) return finish(s, 'Time is up.');
+  if (s.turnsThisRound === 0 && !s.pending) return finish(s, 'Time is up.', 'time');
   return s;
 }
 
@@ -504,31 +505,39 @@ export function settleTie(state, winnerId) {
   if (!s.results.tieBreak.includes(winnerId)) fail('That player is not in the tie.');
   s.results.winner = winnerId;
   s.results.rows.sort((a, b) => (b.id === winnerId) - (a.id === winnerId));
+  s.results.podium = s.results.rows.filter((r) => r.finished && !r.bankrupt).map((r) => r.id);
   s.results.tieBreak = null;
   s.tieCard = null;
   note(s, `${name(s, winnerId)} wins the tie-breaker.`);
   return s;
 }
 
-function finish(s, reason) {
+function finish(s, reason, kind) {
   s.phase = 'over';
   s.pending = null;
   s.endReason = reason;
+  s.endKind = kind; // 'finished' (everyone reached FINISH), 'time' or 'bankrupt'
   s.results = standings(s);
   note(s, `Game over. ${reason}`);
   return s;
 }
 
-// Bankrupt players cannot win; finished players rank above unfinished ones;
-// then highest capital. Equal players are flagged for the Analysis tie-breaker.
+// Bankrupt players cannot win; finished players rank above unfinished ones.
+// Finished players: by the order they reached FINISH (RULES.podiumBy 'finishOrder', 21 Dec 2026)
+// or by capital ('capital'). Unfinished players: highest capital.
+// Equal players are flagged for the Analysis tie-breaker.
 export function standings(s) {
   const rows = s.players.map((p) => ({ id: p.id, name: p.name, token: p.token,
-    capital: p.capital, finished: p.finished, bankrupt: p.bankrupt, pos: p.pos }));
+    capital: p.capital, finished: p.finished, bankrupt: p.bankrupt, pos: p.pos, finishOrder: p.finishOrder || null }));
   const rank = (r) => (r.bankrupt ? 0 : r.finished ? 2 : 1);
-  rows.sort((a, b) => rank(b) - rank(a) || b.capital - a.capital);
+  const byOrder = RULES.podiumBy === 'finishOrder';
+  rows.sort((a, b) => rank(b) - rank(a) || (byOrder && a.finished && b.finished ? a.finishOrder - b.finishOrder : b.capital - a.capital));
   const top = rows[0];
-  const tiedTop = rows.filter((r) => !r.bankrupt && rank(r) === rank(top) && r.capital === top.capital);
-  return { rows, winner: top && !top.bankrupt && tiedTop.length === 1 ? top.id : null,
+  const tiedTop = top && byOrder && top.finished ? [top]
+    : rows.filter((r) => !r.bankrupt && rank(r) === rank(top) && r.capital === top.capital);
+  // Podium: every finished player, best first, shown when everyone has reached FINISH.
+  const podium = rows.filter((r) => r.finished && !r.bankrupt).map((r) => r.id);
+  return { rows, podium, winner: top && !top.bankrupt && tiedTop.length === 1 ? top.id : null,
     tieBreak: tiedTop.length > 1 ? tiedTop.map((r) => r.id) : null };
 }
 
