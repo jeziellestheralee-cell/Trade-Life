@@ -3,8 +3,8 @@
 // engine can later run behind online rooms without being rewritten.
 
 import { RULES, BOARD, BUSINESS_OPTIONS, TOKENS, PORT, CHALLENGE_MONEY, MAINTENANCE_PAYOUT, RECOVERY,
-  EVENT_DRAW, EVENT_CARDS, TWIST_CARDS } from './content.js';
-import { CARDS, POOLS } from './cards.js';
+  EVENT_DRAW, EVENT_CARDS, TWIST_CARDS } from './content.js?v=20261221b';
+import { CARDS, POOLS } from './cards.js?v=20261221b';
 
 const clone = (s) => JSON.parse(JSON.stringify(s));
 const fmt = (n) => 'RM' + Math.abs(n).toLocaleString('en-MY');

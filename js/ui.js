@@ -1,9 +1,9 @@
 // Trade Life screens. All rules live in engine.js; this file only draws and calls it.
-import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT, TWIST_CARDS, EVENT_DRAW } from './content.js';
-import { REFERENCE_CASES, CARD_STATUS } from './cards.js';
-import * as E from './engine.js';
-import * as N from './net.js';
-import { layout, VIEW } from './route.js';
+import { RULES, BOARD, TOKENS, BUSINESS_OPTIONS, CHALLENGE_MONEY, PORT, RECOVERY, MAINTENANCE_PAYOUT, TWIST_CARDS, EVENT_DRAW } from './content.js?v=20261221b';
+import { REFERENCE_CASES, CARD_STATUS } from './cards.js?v=20261221b';
+import * as E from './engine.js?v=20261221b';
+import * as N from './net.js?v=20261221b';
+import { layout, VIEW } from './route.js?v=20261221b';
 
 {
 const $ = (id) => document.getElementById(id);
